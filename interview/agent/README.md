@@ -3,7 +3,7 @@
 面向后端工程师的 AI Agent 面试题，中英双语，按模块从 Agent 循环一路讲到生产环境；之后每天追加一组新题。
 每题包含题目、参考答案（默认折叠）、追问和词汇表，中文逐段放在英文下面。
 
-共 52 个模块、244 道题。
+共 53 个模块、249 道题。
 
 - 数据：`interview/agent/data/<模块 id>.json`（与 Agent 面试速成页面的 `modules` 集合结构一致）
 - 重新生成 Markdown：在仓库根目录执行 `go run ./interview/render -dir interview/agent -kind modules`
@@ -719,3 +719,17 @@ Five new agent questions: dependent tool calls made in parallel with an invented
 | 3 | Production | Medium | [A carrier's delay webhook arrives twice, two agent runs start, and the shopper gets two apology emails with two different discount codes](modules/daily-2026-11-28.md#q3) | 承运商的延迟 webhook 到了两次，于是启动了两次 Agent 运行，顾客收到了两封道歉邮件，附带两个不同的折扣码 |
 | 4 | RAG | Hard | [A staff member lost access to wholesale price lists yesterday, and the internal assistant still answers with wholesale prices](modules/daily-2026-11-28.md#q4) | 一名员工昨天失去了批发价目表的访问权限，内部助手却仍然用批发价回答他 |
 | 5 | Multi-agent | Senior | [The merchant told the lead agent "never touch the Black Friday campaigns", and three of the workers it started paused them anyway](modules/daily-2026-11-28.md#q5) | 商家对主 Agent 说「绝不要动黑五的广告系列」，可它启动的 worker 里有三个还是把这些广告系列暂停了 |
+
+## [Daily set · Nov 29 · 每日新题 · 11 月 29 日](modules/daily-2026-11-29.md)
+
+Five new agent questions: a discount rule leaked from the system prompt, a handoff summary that invented a refund, a shopper bounced between two specialist agents, an eval broken by redaction, and SLIs and SLOs for an agent product.
+
+> 五道新的 Agent 题：从系统提示词泄露的折扣规则、编造了一笔退款的交接摘要、在两个专家 Agent 之间来回转的顾客、被脱敏破坏的评测集，以及为 Agent 产品定义 SLI 和 SLO。
+
+| # | Topic | Difficulty | Title | 标题 |
+| --- | --- | --- | --- | --- |
+| 1 | Safety & Security | Medium | [A shopper gets the support assistant to repeat its instructions, posts the hidden 30% "VIP save" discount rule online, and hundreds of shoppers ask for it](modules/daily-2026-11-29.md#q1) | 一位顾客让客服助手复述了它的指令，把其中隐藏的 30%「VIP 挽留」折扣规则发到网上，随后数百名顾客都来要这个折扣 |
+| 2 | Context & Memory | Hard | [When a chat escalates, the human agent gets a model-written summary saying a full refund was approved, which never happened](modules/daily-2026-11-29.md#q2) | 聊天转人工时，人工客服收到的模型摘要里写着「已批准全额退款」，而这件事从未发生 |
+| 3 | Multi-agent | Medium | [A question about a refund for a lost parcel bounces between the shipping agent and the billing agent nine times before the shopper gives up](modules/daily-2026-11-29.md#q3) | 一个关于丢件退款的问题，在物流 Agent 和账务 Agent 之间来回转了九次，顾客最后放弃了 |
+| 4 | Evals & Observability | Hard | [The team turned 500 production conversations into an eval, but redaction replaced order numbers with [REDACTED], and the agent now fails cases no one could solve](modules/daily-2026-11-29.md#q4) | 团队把 500 段线上对话做成了评测集，但脱敏把订单号替换成了 [REDACTED]，于是 Agent 在一些谁都无法解决的用例上失败 |
+| 5 | Production | Senior | [Leadership asks for an SLA on the merchant assistant: defining SLIs and SLOs for an agent whose answers are probabilistic](modules/daily-2026-11-29.md#q5) | 管理层要求为商家助手提供 SLA：为一个回答带有概率性的 Agent 定义 SLI 和 SLO |
