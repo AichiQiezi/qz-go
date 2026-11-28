@@ -3,11 +3,21 @@
 后端面试题（Go 为主、Java 为辅），中英双语，每天 5 道，覆盖 Go、System Design、Database、Middleware、Java & CS。
 每题包含题目、参考答案（默认折叠）、追问和词汇表。
 
-共 48 天、240 道题。
+共 49 天、245 道题。
 
 - 数据：`interview/data/YYYY-MM-DD.json`（与 Interview Drill 页面的 `days` 集合结构一致）
 - 重新生成 Markdown：在仓库根目录执行 `go run ./interview/render`
 - Agent 面试速成：[agent/README.md](agent/README.md)
+
+## [2026-11-29](days/2026-11-29.md)
+
+| # | Topic | Difficulty | Title | 标题 |
+| --- | --- | --- | --- | --- |
+| 1 | Go | Senior | [A 200 MB product report download is decoded with io.ReadAll and json.Unmarshal, and the import pods are OOMKilled on the largest merchants](days/2026-11-29.md#q1) | 一份 200 MB 的商品报表下载用 io.ReadAll 和 json.Unmarshal 解析，导入服务的 Pod 在最大的那些商家上被 OOMKill |
+| 2 | System Design | Hard | [Back-in-stock alerts: 10,000 shoppers are waiting for a jacket, 50 units arrive, and everyone gets an email at once](days/2026-11-29.md#q2) | 到货提醒：1 万名顾客在等一件夹克，到了 50 件，所有人同时收到了邮件 |
+| 3 | Database | Hard | [The incremental product sync reads rows with updated_at after its last cursor, and changes from a long import transaction are never synced](days/2026-11-29.md#q3) | 增量商品同步只读取 updated_at 晚于上次游标的行，而一个长导入事务里的修改永远不会被同步 |
+| 4 | Middleware | Medium | [Cached ad-platform access tokens either vanish right after being written or never expire: Redis EXPIREAT with seconds and milliseconds mixed up](days/2026-11-29.md#q4) | 缓存的广告平台访问令牌要么刚写入就消失，要么永不过期：Redis EXPIREAT 把秒和毫秒弄混了 |
+| 5 | Java & CS | Medium | [Products a merchant excluded from ads are still sent to Google, because Arrays.asList(int[]).contains() is always false](days/2026-11-29.md#q5) | 商家排除在广告之外的商品仍然被发给了 Google，因为 Arrays.asList(int[]).contains() 永远返回 false |
 
 ## [2026-11-28](days/2026-11-28.md)
 

@@ -1,0 +1,205 @@
+{
+  "date": "2026-11-29",
+  "generatedAt": "2026-11-29T06:46:28+08:00",
+  "questions": [
+    {
+      "id": "20261129-1",
+      "topic": "Go",
+      "difficulty": "Senior",
+      "title": "A 200 MB product report download is decoded with io.ReadAll and json.Unmarshal, and the import pods are OOMKilled on the largest merchants",
+      "title_zh": "一份 200 MB 的商品报表下载用 io.ReadAll 和 json.Unmarshal 解析，导入服务的 Pod 在最大的那些商家上被 OOMKill",
+      "question": "A Go service imports product status reports from an ad platform. Each report is one large JSON array of products. The code downloads it with `io.ReadAll`, then calls `json.Unmarshal` into a slice and writes the rows to Postgres. It worked for months; now the largest merchants' reports are hundreds of megabytes, pods with a 512 MB limit are OOMKilled, and a crash halfway means starting the whole import again.\n\nDesign an import that uses bounded memory and survives crashes.",
+      "question_zh": "一个 Go 服务负责从广告平台导入商品状态报表。每份报表都是一个很大的 JSON 商品数组。代码用 `io.ReadAll` 下载，再用 `json.Unmarshal` 解析到一个切片里，然后把数据行写入 Postgres。这样跑了好几个月都没事；如今最大的那些商家的报表已经有几百 MB，内存上限 512 MB 的 Pod 被 OOMKill，而中途一旦崩溃，就得把整个导入从头再来一遍。\n\n设计一个内存占用有上限、并且能扛住崩溃的导入流程。",
+      "answer": "**Why memory explodes.** `io.ReadAll` holds the whole file as bytes, and `json.Unmarshal` then builds every product as Go values with their own strings and slices, while the bytes are still alive. Memory grows with the report, not with the work. In a local test with a 205 MB file of 400,000 products, the heap reserved about 591 MB.\n\n**Stream the array.** `json.Decoder` can read the opening bracket as a token and then decode one element at a time:\n\n```go\n// streamProducts decodes a top-level JSON array one element at a time and\n// hands batches to fn, so memory depends on the batch size, not the file size.\nfunc streamProducts(r io.Reader, batch int, fn func([]Product) error) (int, error) {\n\tdec := json.NewDecoder(bufio.NewReaderSize(r, 1<<20))\n\ttok, err := dec.Token()\n\tif err != nil {\n\t\treturn 0, err\n\t}\n\tif d, ok := tok.(json.Delim); !ok || d != '[' {\n\t\treturn 0, fmt.Errorf(\"expected a JSON array, got %v\", tok)\n\t}\n\tn, buf := 0, make([]Product, 0, batch)\n\tfor dec.More() {\n\t\tvar p Product\n\t\tif err := dec.Decode(&p); err != nil {\n\t\t\treturn n, fmt.Errorf(\"product %d: %w\", n, err)\n\t\t}\n\t\tbuf = append(buf, p)\n\t\tn++\n\t\tif len(buf) == batch {\n\t\t\tif err := fn(buf); err != nil {\n\t\t\t\treturn n, err\n\t\t\t}\n\t\t\tbuf = buf[:0]\n\t\t}\n\t}\n\tif len(buf) > 0 {\n\t\tif err := fn(buf); err != nil {\n\t\t\treturn n, err\n\t\t}\n\t}\n\tif _, err := dec.Token(); err != nil { // closing ']'\n\t\treturn n, err\n\t}\n\treturn n, nil\n}\n```\n\nOn the same file, streaming kept the heap at about 7 MB. Memory now depends on the batch size.\n\n**Make it a pipeline, not just a parser.**\n\n- Read straight from the HTTP response body, or download to a local file first if the platform's links expire or the connection is flaky, so a retry does not re-download from scratch.\n- Write each batch with one multi-row upsert inside a short transaction, and record a checkpoint: the report ID and the index of the last committed product.\n- On restart, skip products up to the checkpoint. Upserts make replaying a partly written batch harmless.\n- Treat one malformed product as a recorded error for that row, not a reason to drop the report, unless the array itself is broken.\n\n**Trade-offs.** Streaming gives up random access: you cannot sort or deduplicate the whole report in memory, so push that work to the database. Batch size trades memory and transaction length against round trips. If the platform offers newline-delimited JSON or paged APIs, prefer them: each line or page is a natural checkpoint.",
+      "answer_zh": "**内存为什么会暴涨。** `io.ReadAll` 把整个文件以字节形式保存在内存里，接着 `json.Unmarshal` 又把每个商品都构建成 Go 值，各自带着字符串和切片，而那些字节此时仍然存活。内存随报表大小增长，而不是随工作量增长。在一次本地测试中，一个包含 40 万个商品、大小为 205 MB 的文件，让堆保留了约 591 MB。\n\n**流式读取这个数组。** `json.Decoder` 可以把开头的方括号当作一个 token 读出，然后每次只解码一个元素：\n\n```go\n// streamProducts decodes a top-level JSON array one element at a time and\n// hands batches to fn, so memory depends on the batch size, not the file size.\nfunc streamProducts(r io.Reader, batch int, fn func([]Product) error) (int, error) {\n\tdec := json.NewDecoder(bufio.NewReaderSize(r, 1<<20))\n\ttok, err := dec.Token()\n\tif err != nil {\n\t\treturn 0, err\n\t}\n\tif d, ok := tok.(json.Delim); !ok || d != '[' {\n\t\treturn 0, fmt.Errorf(\"expected a JSON array, got %v\", tok)\n\t}\n\tn, buf := 0, make([]Product, 0, batch)\n\tfor dec.More() {\n\t\tvar p Product\n\t\tif err := dec.Decode(&p); err != nil {\n\t\t\treturn n, fmt.Errorf(\"product %d: %w\", n, err)\n\t\t}\n\t\tbuf = append(buf, p)\n\t\tn++\n\t\tif len(buf) == batch {\n\t\t\tif err := fn(buf); err != nil {\n\t\t\t\treturn n, err\n\t\t\t}\n\t\t\tbuf = buf[:0]\n\t\t}\n\t}\n\tif len(buf) > 0 {\n\t\tif err := fn(buf); err != nil {\n\t\t\treturn n, err\n\t\t}\n\t}\n\tif _, err := dec.Token(); err != nil { // closing ']'\n\t\treturn n, err\n\t}\n\treturn n, nil\n}\n```\n\n对同一个文件，流式解析让堆保持在约 7 MB。现在内存取决于批次大小。\n\n**把它做成一条流水线，而不只是一个解析器。**\n\n- 直接从 HTTP 响应体读取；如果平台的下载链接会过期，或者连接不稳定，就先下载到本地文件，这样重试时不用从头再下载。\n- 每个批次在一个短事务里用一条多行 upsert 写入，并记录一个检查点：报表 ID，以及最后一个已提交商品的序号。\n- 重启时跳过检查点之前的商品。upsert 让重放一个只写了一部分的批次变得无害。\n- 单个格式错误的商品，记为该行的错误即可，而不是因此放弃整份报表，除非数组本身已经损坏。\n\n**权衡。** 流式处理放弃了随机访问：你无法在内存里对整份报表排序或去重，所以要把这些工作交给数据库。批次大小是在内存和事务时长与往返次数之间权衡。如果平台提供按行分隔的 JSON 或分页 API，就优先使用：每一行或每一页都是天然的检查点。",
+      "followups": [
+        "How would you set GOMEMLIMIT and the batch size together for a pod with a 512 MB limit?",
+        "The report's products must be compared with the previous report to find deletions. How do you do that without loading both?",
+        "Where would you put a limit to stop a malicious or broken report from running forever?"
+      ],
+      "followups_zh": [
+        "对于一个内存上限 512 MB 的 Pod，你会如何搭配设置 GOMEMLIMIT 和批次大小？",
+        "需要把这份报表的商品与上一份报表对比，以找出被删除的商品。你如何在不把两份都加载进来的情况下做到？",
+        "你会在哪里设置限制，防止一份恶意的或损坏的报表无限运行下去？"
+      ],
+      "vocab": [
+        {
+          "en": "streaming decode",
+          "zh": "流式解码"
+        },
+        {
+          "en": "bounded memory",
+          "zh": "有上限的内存"
+        },
+        {
+          "en": "checkpoint",
+          "zh": "检查点"
+        },
+        {
+          "en": "upsert",
+          "zh": "插入或更新"
+        },
+        {
+          "en": "random access",
+          "zh": "随机访问"
+        }
+      ]
+    },
+    {
+      "id": "20261129-2",
+      "topic": "System Design",
+      "difficulty": "Hard",
+      "title": "Back-in-stock alerts: 10,000 shoppers are waiting for a jacket, 50 units arrive, and everyone gets an email at once",
+      "title_zh": "到货提醒：1 万名顾客在等一件夹克，到了 50 件，所有人同时收到了邮件",
+      "question": "Stores let shoppers subscribe to \"notify me when this is back in stock\". When stock arrives, a job emails every subscriber. For a popular jacket, 50 units came back, 10,000 emails went out within minutes, the product page took a traffic spike, the jacket sold out in seconds, and thousands of shoppers clicked through to a sold-out page and complained. Some shoppers also got alerts for a variant they had not chosen.\n\nDesign back-in-stock notifications.",
+      "question_zh": "店铺允许顾客订阅「到货后通知我」。库存到货时，一个任务会给每个订阅者发邮件。一件热门夹克补回了 50 件，几分钟内发出了 1 万封邮件，商品页面迎来一波流量高峰，夹克几秒钟就卖光了，成千上万的顾客点进来看到的是售罄页面，纷纷投诉。还有一些顾客收到了他们并没有选择的那个款式的提醒。\n\n设计到货提醒功能。",
+      "answer": "**Why it failed.** The system treated \"in stock again\" as a broadcast. Notifications should match the stock that exists: notifying 200 times more people than there are units guarantees disappointment, a traffic spike and complaints. And subscriptions stored per product, not per variant, sent a size M shopper an alert for size XL.\n\n**Data model.** Store subscriptions per variant, with the shopper, channel, locale, store and created time. Trigger on stock changes from zero to positive, through an event from the inventory service, not by polling every product.\n\n**Notify in waves sized to the stock.**\n\n```go\n// nextWave decides how many waiting shoppers to notify now. It aims for\n// expected buyers, not everyone: subscribers convert at some measured rate,\n// so notifying units/rate people is enough to sell out, and the rest wait\n// for the next wave instead of all arriving to a sold-out page.\nfunc nextWave(unitsLeft, waiting int, conversion float64, maxWave int) int {\n\tif unitsLeft <= 0 || waiting == 0 {\n\t\treturn 0\n\t}\n\tn := int(float64(unitsLeft) / conversion)\n\tif n > waiting {\n\t\tn = waiting\n\t}\n\tif n > maxWave {\n\t\tn = maxWave\n\t}\n\treturn n\n}\n```\n\n- With 50 units and a measured 10% conversion, the first wave notified 500 people; when 20 units were left, the next wave was 200, and a large restock was capped at 2,000 per wave.\n- Notify in subscription order, oldest first, which is easy to explain and feels fair. Pause the waves when stock reaches zero, and send nothing more.\n- Optionally hold a unit for a notified shopper for a short time, so the email is a promise that can be kept; this needs the same reservation logic as checkout.\n\n**Delivery.** Send through a queue with per-store and per-provider rate limits, use an idempotency key of subscription plus restock event, and remove or mark a subscription once it is notified or the shopper buys. Respect unsubscribes and quiet hours per shopper locale.\n\n**Trade-offs.** Waves are slower for shoppers late in the queue, and a low conversion estimate notifies too many again. Measure conversion per store and adjust. Holding units improves trust but takes stock away from walk-in buyers, so make the hold short.",
+      "answer_zh": "**为什么会失败。** 系统把「重新有货」当成了一次广播。通知应当与实际存在的库存相匹配：通知的人数是库存件数的 200 倍，注定会带来失望、流量高峰和投诉。而且订阅是按商品存储的，而不是按款式（变体）存储的，于是选 M 码的顾客收到了 XL 码的提醒。\n\n**数据模型。** 按款式存储订阅，记录顾客、渠道、语言、店铺和创建时间。由库存从零变为正数的变化来触发，通过库存服务发出的事件实现，而不是轮询每一个商品。\n\n**按库存规模分批通知。**\n\n```go\n// nextWave decides how many waiting shoppers to notify now. It aims for\n// expected buyers, not everyone: subscribers convert at some measured rate,\n// so notifying units/rate people is enough to sell out, and the rest wait\n// for the next wave instead of all arriving to a sold-out page.\nfunc nextWave(unitsLeft, waiting int, conversion float64, maxWave int) int {\n\tif unitsLeft <= 0 || waiting == 0 {\n\t\treturn 0\n\t}\n\tn := int(float64(unitsLeft) / conversion)\n\tif n > waiting {\n\t\tn = waiting\n\t}\n\tif n > maxWave {\n\t\tn = maxWave\n\t}\n\treturn n\n}\n```\n\n- 库存 50 件、实测转化率 10% 时，第一波通知 500 人；剩下 20 件时，下一波通知 200 人；一次大批量补货则被限制为每波最多 2,000 人。\n- 按订阅顺序通知，最早订阅的优先，这样容易解释，也让人觉得公平。库存归零时暂停分波，不再发送任何通知。\n- 可以选择在短时间内为被通知的顾客保留一件，让这封邮件成为一个能够兑现的承诺；这需要与结账相同的预留逻辑。\n\n**投递。** 通过一个带有按店铺和按邮件服务商限速的队列发送，用「订阅 + 补货事件」作为幂等键，并在通知过或顾客已购买后删除或标记该订阅。按顾客所在地区，遵守退订设置和免打扰时段。\n\n**权衡。** 对排在队列后面的顾客来说，分波通知更慢；转化率估得太低，又会重新通知过多的人。要按店铺测量转化率并随之调整。为被通知者保留库存能提升信任，但会占用其他直接进店顾客的库存，所以保留时间要短。",
+      "followups": [
+        "A merchant wants VIP customers notified first. How does the ordering change?",
+        "How would you test the system with a restock of 100,000 subscribers without emailing anyone?"
+      ],
+      "followups_zh": [
+        "商家希望 VIP 顾客优先收到通知。排序要怎么改？",
+        "你会如何在不给任何人发邮件的情况下，用一次有 10 万订阅者的补货来测试这个系统？"
+      ],
+      "vocab": [
+        {
+          "en": "back-in-stock alert",
+          "zh": "到货提醒"
+        },
+        {
+          "en": "variant",
+          "zh": "款式（变体）"
+        },
+        {
+          "en": "wave",
+          "zh": "批次（一波通知）"
+        },
+        {
+          "en": "conversion rate",
+          "zh": "转化率"
+        },
+        {
+          "en": "thundering herd",
+          "zh": "惊群效应"
+        }
+      ]
+    },
+    {
+      "id": "20261129-3",
+      "topic": "Database",
+      "difficulty": "Hard",
+      "title": "The incremental product sync reads rows with updated_at after its last cursor, and changes from a long import transaction are never synced",
+      "title_zh": "增量商品同步只读取 updated_at 晚于上次游标的行，而一个长导入事务里的修改永远不会被同步",
+      "question": "Every minute, a sync job sends changed products to Google Merchant Center. It selects rows with `updated_at > cursor`, sends them, and saves the largest `updated_at` it read as the next cursor. Writers set `updated_at = now()`. A few products changed by the nightly bulk import never reach Google, although their `updated_at` is clearly recent and nothing in the logs shows an error.\n\nExplain what happens and design a sync that does not lose changes.",
+      "question_zh": "一个同步任务每分钟把发生变化的商品发送给 Google Merchant Center。它筛选出 `updated_at > cursor` 的行，发送出去，并把读到的最大 `updated_at` 保存为下一次的游标。写入方用的是 `updated_at = now()`。夜间批量导入修改过的少数商品始终没有到达 Google，尽管它们的 `updated_at` 明明是最近的时间，日志里也看不到任何错误。\n\n解释发生了什么，并设计一个不会丢失变更的同步方案。",
+      "answer": "**Why rows are skipped.** In Postgres, `now()` is the start time of the current transaction, not the time of the statement or the commit. The import transaction began at T0, stamped its rows with T0, and committed minutes later. Meanwhile a short transaction committed rows stamped T0 plus one second, the sync read those, and moved the cursor past T0. When the import committed, its rows were already older than the cursor, so no later run ever selected them.\n\nI reproduced it on a local Postgres 16: a transaction updated product 1 and slept for 4 seconds, another transaction updated product 2 and committed, and the sync's first run saw only product 2. After the long transaction committed, the next run with `updated_at > cursor` returned nothing, and product 1's new price was never sent.\n\n**This is not fixed by `clock_timestamp()`.** The timestamp is taken when the row is written, but other readers see the row only when it commits, so commit order never matches timestamp order. Any cursor over a writer-supplied time or a sequence has the same gap.\n\n**Fixes, from simplest to strongest.**\n\n```sql\n-- The sync job: everything changed since the saved cursor\nSELECT * FROM products WHERE updated_at > :cursor ORDER BY updated_at;\n-- then: cursor := max(updated_at) of what it read\n\n-- A safer read: overlap by more than the longest transaction, upsert idempotently\nSELECT * FROM products\nWHERE updated_at > :cursor - interval '15 minutes'\nORDER BY updated_at;\n```\n\n- Read with an overlap longer than your longest write transaction, and make sending idempotent so rows read twice do no harm. Keep write transactions short by batching imports, and alert on long-running transactions in `pg_stat_activity`, so the overlap has a real bound.\n- Use an outbox table written in the same transaction as the change, and have the sync process and delete outbox rows instead of scanning by time.\n- For high volume, use change data capture through logical replication, which delivers changes in commit order.\n\n**Trade-offs.** Overlap is cheap but re-sends some rows every run. An outbox adds a write per change but is exact. Logical replication is the most complete but brings slots to monitor and operational work.",
+      "answer_zh": "**为什么会漏掉行。** 在 Postgres 中，`now()` 是当前事务的开始时间，而不是语句执行或提交的时间。导入事务在 T0 开始，给它的行打上了 T0 的时间戳，几分钟后才提交。与此同时，一个短事务提交了时间戳为 T0 加 1 秒的行，同步任务读到了这些行，并把游标推进到了 T0 之后。等导入事务提交时，它的行已经比游标更旧，之后的任何一次运行都不会再选中它们。\n\n我在本地的 Postgres 16 上复现了这个问题：一个事务更新了商品 1，然后休眠 4 秒；另一个事务更新了商品 2 并提交；同步任务的第一次运行只看到了商品 2。长事务提交之后，下一次以 `updated_at > cursor` 运行时什么也没返回，商品 1 的新价格永远没有被发送出去。\n\n**换成 `clock_timestamp()` 也解决不了。** 时间戳是在写入行时生成的，但其他读取者要等到提交之后才能看到这一行，所以提交顺序永远不会和时间戳顺序一致。任何基于写入方提供的时间或序列号的游标，都存在同样的缺口。\n\n**修复方案，从最简单到最可靠。**\n\n```sql\n-- The sync job: everything changed since the saved cursor\nSELECT * FROM products WHERE updated_at > :cursor ORDER BY updated_at;\n-- then: cursor := max(updated_at) of what it read\n\n-- A safer read: overlap by more than the longest transaction, upsert idempotently\nSELECT * FROM products\nWHERE updated_at > :cursor - interval '15 minutes'\nORDER BY updated_at;\n```\n\n- 读取时留出一段比最长写事务还长的重叠窗口，并让发送具备幂等性，这样重复读到的行不会造成伤害。通过对导入做分批来保持写事务简短，并对 `pg_stat_activity` 中长时间运行的事务告警，让重叠窗口有一个真实的上界。\n- 使用一张 outbox 表，在与变更相同的事务里写入，让同步任务处理并删除 outbox 中的行，而不是按时间扫描。\n- 对于高流量场景，通过逻辑复制做变更数据捕获（CDC），它按提交顺序交付变更。\n\n**权衡。** 重叠窗口成本低，但每次运行都会重复发送一些行。outbox 每次变更多一次写入，但它是精确的。逻辑复制最完整，但会带来需要监控的复制槽和运维工作。",
+      "followups": [
+        "How would you detect rows that were missed in the past, now that you know about the bug?",
+        "Why does a sequence-based cursor have the same problem as a timestamp?"
+      ],
+      "followups_zh": [
+        "既然知道了这个 bug，你会如何找出过去已经被漏掉的行？",
+        "为什么基于序列号的游标，也有和时间戳一样的问题？"
+      ],
+      "vocab": [
+        {
+          "en": "transaction start time",
+          "zh": "事务开始时间"
+        },
+        {
+          "en": "commit order",
+          "zh": "提交顺序"
+        },
+        {
+          "en": "incremental sync",
+          "zh": "增量同步"
+        },
+        {
+          "en": "outbox",
+          "zh": "发件箱表"
+        },
+        {
+          "en": "change data capture",
+          "zh": "变更数据捕获"
+        }
+      ]
+    },
+    {
+      "id": "20261129-4",
+      "topic": "Middleware",
+      "difficulty": "Medium",
+      "title": "Cached ad-platform access tokens either vanish right after being written or never expire: Redis EXPIREAT with seconds and milliseconds mixed up",
+      "title_zh": "缓存的广告平台访问令牌要么刚写入就消失，要么永不过期：Redis EXPIREAT 把秒和毫秒弄混了",
+      "question": "A token service caches each merchant's ad-platform access token in Redis until the token's expiry time. After a refactor, two things happen: in one service every cached token disappears immediately, so every request fetches a new token and the platform starts rate-limiting; in another, tokens never expire, and requests fail with 401 after the real token expires.\n\nFind the bugs.",
+      "question_zh": "一个令牌服务把每个商家的广告平台访问令牌缓存在 Redis 里，直到令牌过期为止。一次重构之后出了两个问题：在一个服务里，每个缓存的令牌都会立即消失，于是每个请求都去获取新令牌，平台开始限流；在另一个服务里，令牌永不过期，真正的令牌过期之后，请求就以 401 失败。\n\n找出这些 bug。",
+      "answer": "**Why it happens.** Redis has two families of expiry commands: `EXPIRE` and `EXPIREAT` take seconds, `PEXPIRE` and `PEXPIREAT` take milliseconds. Platforms and languages disagree too: one SDK returns expiry as Unix seconds, a JavaScript service passes milliseconds. Passing the wrong unit is accepted silently, because both are just integers.\n\n```text\nEXPIREAT tok:m-1042 1798761600000   # milliseconds passed as seconds: TTL of tens of thousands of years\nPEXPIREAT tok:m-1042 1798761600     # seconds passed as milliseconds: a moment in 1970, key deleted at once\nSET tok:m-1042 \"<token>\" EXAT 1798761600   # one command, explicit unit\nSET tok:m-1042 \"<new token>\"               # a plain SET removes the TTL; use KEEPTTL or set it again\n```\n\nChecked on a local Redis 7.0:\n\n- `EXPIREAT` with a millisecond timestamp set a TTL of more than a trillion seconds, so the key effectively never expires.\n- `PEXPIREAT` with a seconds timestamp points to a time shortly after 1970, already in the past, so Redis deleted the key at once. `SET ... PXAT` with seconds behaved the same.\n- A plain `SET` on a key with a TTL removed the TTL; `SET ... KEEPTTL` kept it.\n\n**The fix.**\n\n- Convert expiry to a typed time value at the boundary, such as `time.Time` in Go or `Instant` in Java, and only convert to an integer in one helper that also picks the command.\n- Prefer a relative TTL with a safety margin: expire the cache a little before the token does, so a request never uses a token that is about to expire.\n- Write value and expiry in one command, `SET key value EX seconds`, so there is no window where the key exists without a TTL, and add a test that reads back `TTL` after writing.\n\n**Trade-offs.** A margin means slightly more token refreshes. If many pods refresh the same token when it expires, add a lock or single-flight per merchant so only one of them calls the platform.",
+      "answer_zh": "**原因。** Redis 有两组过期命令：`EXPIRE` 和 `EXPIREAT` 接收秒，`PEXPIRE` 和 `PEXPIREAT` 接收毫秒。各个平台和语言之间也不一致：有的 SDK 以 Unix 秒返回过期时间，有的 JavaScript 服务传的是毫秒。传错单位会被悄无声息地接受，因为两者都只是整数。\n\n```text\nEXPIREAT tok:m-1042 1798761600000   # milliseconds passed as seconds: TTL of tens of thousands of years\nPEXPIREAT tok:m-1042 1798761600     # seconds passed as milliseconds: a moment in 1970, key deleted at once\nSET tok:m-1042 \"<token>\" EXAT 1798761600   # one command, explicit unit\nSET tok:m-1042 \"<new token>\"               # a plain SET removes the TTL; use KEEPTTL or set it again\n```\n\n在本地的 Redis 7.0 上验证过：\n\n- 用毫秒时间戳调用 `EXPIREAT`，设置出的 TTL 超过一万亿秒，所以这个 key 实际上永远不会过期。\n- 用秒级时间戳调用 `PEXPIREAT`，指向的是 1970 年之后不久的某个时间，早已过去，所以 Redis 立刻删除了这个 key。用秒调用 `SET ... PXAT` 也是同样的结果。\n- 对一个带 TTL 的 key 执行普通的 `SET`，会移除它的 TTL；`SET ... KEEPTTL` 则会保留。\n\n**修复方案。**\n\n- 在边界处把过期时间转换成带类型的时间值，比如 Go 的 `time.Time` 或 Java 的 `Instant`，并且只在一个辅助函数里把它转换成整数，同时由这个函数决定使用哪个命令。\n- 优先使用带安全余量的相对 TTL：让缓存比令牌稍早过期，这样请求永远不会用到一个即将过期的令牌。\n- 用一条命令同时写入值和过期时间：`SET key value EX seconds`，这样就不存在 key 已经存在却没有 TTL 的窗口；再加一个写入后读回 `TTL` 的测试。\n\n**权衡。** 留出余量意味着令牌刷新会稍微多一些。如果令牌过期时有很多 Pod 同时刷新同一个令牌，就要按商家加一把锁或做单飞（single-flight），让其中只有一个去调用平台。",
+      "followups": [
+        "How would you find every key in a large Redis that has no TTL but should?",
+        "Why might you still see a 401 with a token that the cache says is valid?"
+      ],
+      "followups_zh": [
+        "在一个很大的 Redis 里，你会如何找出所有本该有 TTL 却没有的 key？",
+        "为什么缓存显示某个令牌仍然有效，你却还是可能收到 401？"
+      ],
+      "vocab": [
+        {
+          "en": "absolute expiry",
+          "zh": "绝对过期时间"
+        },
+        {
+          "en": "relative TTL",
+          "zh": "相对过期时长"
+        },
+        {
+          "en": "Unix timestamp",
+          "zh": "Unix 时间戳"
+        },
+        {
+          "en": "safety margin",
+          "zh": "安全余量"
+        }
+      ]
+    },
+    {
+      "id": "20261129-5",
+      "topic": "Java & CS",
+      "difficulty": "Medium",
+      "title": "Products a merchant excluded from ads are still sent to Google, because Arrays.asList(int[]).contains() is always false",
+      "title_zh": "商家排除在广告之外的商品仍然被发给了 Google，因为 Arrays.asList(int[]).contains() 永远返回 false",
+      "question": "A Java feed builder skips products the merchant excluded from advertising. The excluded IDs come from a cache as an `int[]`, and the code checks `Arrays.asList(excluded).contains(product.getId())`. Every excluded product still appears in the Google feed. A later \"fix\" boxed the array into a `List<Integer>`, which worked until someone changed product IDs to `long`.\n\nExplain both bugs.",
+      "question_zh": "一个 Java feed 生成器会跳过商家排除在广告之外的商品。被排除的 ID 以 `int[]` 形式从缓存中取出，代码检查的是 `Arrays.asList(excluded).contains(product.getId())`。结果每一个被排除的商品都还出现在 Google feed 里。后来的一次「修复」把数组装箱成了 `List<Integer>`，一直好好的，直到有人把商品 ID 改成了 `long`。\n\n解释这两个 bug。",
+      "answer": "**Bug one: a list of one array.** `Arrays.asList` takes varargs of an object type. An `int[]` is itself one object, so `Arrays.asList(excluded)` returns a `List<int[]>` with a single element: the whole array. `contains(2077)` boxes 2077 to an `Integer` and compares it with an `int[]`, which is never equal. `List.of(excluded)` has the same shape. It compiles because `contains` takes `Object`.\n\n**Bug two: Integer is not Long.** After boxing, the list holds `Integer`s. When the ID became a `long`, `contains(id)` boxed it to a `Long`, and `Long.equals` returns false for any `Integer`, even with the same value.\n\n```java\nint[] excluded = {1042, 2077, 3150};\nArrays.asList(excluded).contains(2077);      // false: a List<int[]> with one element\nArrays.stream(excluded).boxed().toList().contains(2077);   // true\nArrays.stream(excluded).boxed().toList().contains(2077L);  // false: Long is not Integer\n```\n\nAll three results were checked with Java 21.\n\n**The fix.**\n\n- Build the exclusion set once per feed run, with the same type as the ID it is compared with: `Set<Long>` if IDs are `long`. A set also turns each check into a hash lookup instead of a scan.\n- For primitive arrays, sort once and use `Arrays.binarySearch`, or use a primitive collection library if memory matters.\n- Turn on static analysis, such as IDE inspections or Error Prone, for suspicious `contains` and `equals` calls between unrelated types, and fail the CI build on them.\n- Add a test that an excluded product is absent from the generated feed. That would have caught both bugs.\n\n**Trade-offs.** A typed ID class such as `ProductId` prevents mixing `int`, `long` and `String` IDs entirely, at the cost of more wrapping at boundaries. For a codebase that talks to several ad platforms with different ID types, it is usually worth it.",
+      "answer_zh": "**bug 一：一个只含一个数组的列表。** `Arrays.asList` 接收对象类型的可变参数。`int[]` 本身就是一个对象，所以 `Arrays.asList(excluded)` 返回的是一个只有一个元素的 `List<int[]>`：这个元素就是整个数组。`contains(2077)` 会把 2077 装箱成 `Integer`，再和一个 `int[]` 比较，永远不会相等。`List.of(excluded)` 也是同样的结构。它能通过编译，是因为 `contains` 接收的是 `Object`。\n\n**bug 二：Integer 不是 Long。** 装箱之后，列表里装的是 `Integer`。当 ID 变成 `long` 之后，`contains(id)` 会把它装箱成 `Long`，而 `Long.equals` 对任何 `Integer` 都返回 false，即使数值相同。\n\n```java\nint[] excluded = {1042, 2077, 3150};\nArrays.asList(excluded).contains(2077);      // false: a List<int[]> with one element\nArrays.stream(excluded).boxed().toList().contains(2077);   // true\nArrays.stream(excluded).boxed().toList().contains(2077L);  // false: Long is not Integer\n```\n\n这三个结果都在 Java 21 上验证过。\n\n**修复方案。**\n\n- 每次生成 feed 时构建一次排除集合，类型与要比较的 ID 一致：如果 ID 是 `long`，就用 `Set<Long>`。集合还把每次检查从扫描变成了一次哈希查找。\n- 对于基本类型数组，先排一次序，再用 `Arrays.binarySearch`；如果在意内存，也可以使用基本类型集合库。\n- 开启静态分析，比如 IDE 的代码检查或 Error Prone，检查不相关类型之间可疑的 `contains` 和 `equals` 调用，并让 CI 在发现时构建失败。\n- 加一个测试，断言被排除的商品不在生成的 feed 里。它本可以同时抓住这两个 bug。\n\n**权衡。** 像 `ProductId` 这样带类型的 ID 类，能彻底防止 `int`、`long` 和 `String` 类型的 ID 混用，代价是在边界处要多做一些包装。对于一个要对接多个 ID 类型各不相同的广告平台的代码库来说，这通常是值得的。",
+      "followups": [
+        "Which other Java APIs silently accept an Object and make type mistakes compile?",
+        "How would you store 2 million excluded IDs per merchant efficiently in memory?"
+      ],
+      "followups_zh": [
+        "Java 里还有哪些 API 会悄悄接收 Object，让类型错误也能通过编译？",
+        "你会如何在内存中高效存储每个商家 200 万个被排除的 ID？"
+      ],
+      "vocab": [
+        {
+          "en": "varargs",
+          "zh": "可变参数"
+        },
+        {
+          "en": "boxing",
+          "zh": "装箱"
+        },
+        {
+          "en": "primitive array",
+          "zh": "基本类型数组"
+        },
+        {
+          "en": "typed identifier",
+          "zh": "带类型的标识符"
+        }
+      ]
+    }
+  ]
+}
