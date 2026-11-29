@@ -3,7 +3,7 @@
 面向后端工程师的 AI Agent 面试题，中英双语，按模块从 Agent 循环一路讲到生产环境；之后每天追加一组新题。
 每题包含题目、参考答案（默认折叠）、追问和词汇表，中文逐段放在英文下面。
 
-共 53 个模块、249 道题。
+共 54 个模块、254 道题。
 
 - 数据：`interview/agent/data/<模块 id>.json`（与 Agent 面试速成页面的 `modules` 集合结构一致）
 - 重新生成 Markdown：在仓库根目录执行 `go run ./interview/render -dir interview/agent -kind modules`
@@ -733,3 +733,17 @@ Five new agent questions: a discount rule leaked from the system prompt, a hando
 | 3 | Multi-agent | Medium | [A question about a refund for a lost parcel bounces between the shipping agent and the billing agent nine times before the shopper gives up](modules/daily-2026-11-29.md#q3) | 一个关于丢件退款的问题，在物流 Agent 和账务 Agent 之间来回转了九次，顾客最后放弃了 |
 | 4 | Evals & Observability | Hard | [The team turned 500 production conversations into an eval, but redaction replaced order numbers with [REDACTED], and the agent now fails cases no one could solve](modules/daily-2026-11-29.md#q4) | 团队把 500 段线上对话做成了评测集，但脱敏把订单号替换成了 [REDACTED]，于是 Agent 在一些谁都无法解决的用例上失败 |
 | 5 | Production | Senior | [Leadership asks for an SLA on the merchant assistant: defining SLIs and SLOs for an agent whose answers are probabilistic](modules/daily-2026-11-29.md#q5) | 管理层要求为商家助手提供 SLA：为一个回答带有概率性的 Agent 定义 SLI 和 SLO |
+
+## [Daily set · Nov 30 · 每日新题 · 11 月 30 日](modules/daily-2026-11-30.md)
+
+Five new agent questions: bursts of chat messages that started parallel runs, tools on an eventually consistent ad API, formula injection in agent-written CSV exports, a fast eval tier for every pull request, and merchants who bring their own Claude API key.
+
+> 五道新的 Agent 题：连发的聊天消息引发了并行运行、构建在最终一致的广告 API 上的工具、Agent 写出的 CSV 导出中的公式注入、为每个拉取请求设计的快速评测档，以及自带 Claude API key 的商家。
+
+| # | Topic | Difficulty | Title | 标题 |
+| --- | --- | --- | --- | --- |
+| 1 | Agent Loop | Medium | [A merchant sends three quick messages on WhatsApp, the harness starts three agent runs on the same conversation, and two of them pause the wrong campaign](modules/daily-2026-11-30.md#q1) | 商家在 WhatsApp 上连发三条消息，框架在同一个对话上启动了三次 Agent 运行，其中两次暂停了错误的广告系列 |
+| 2 | Tools & MCP | Hard | [The agent updates a price in Google Merchant Center, reads it back, sees the old price, and keeps "fixing" it until it hits the API quota](modules/daily-2026-11-30.md#q2) | Agent 在 Google Merchant Center 里更新了一个价格，读回来看到的还是旧价，于是不断地「修复」，直到撞上 API 配额 |
+| 3 | Safety & Security | Hard | [The catalog agent copies a supplier's product titles into a CSV export, and one title is a spreadsheet formula that sends data to an outside site when the merchant opens the file](modules/daily-2026-11-30.md#q3) | 目录 Agent 把供应商的商品标题复制进一份 CSV 导出，其中一个标题是电子表格公式，商家一打开文件就会把数据发往外部网站 |
+| 4 | Evals & Observability | Medium | [The full agent eval takes two hours, so engineers merge prompt changes without running it: designing a fast tier for every pull request](modules/daily-2026-11-30.md#q4) | 完整的 Agent 评测要跑两个小时，于是工程师不跑评测就合并提示词修改：为每个拉取请求设计一个快速档 |
+| 5 | Production | Senior | [Enterprise merchants want to bring their own Claude API key: rate limits, data retention settings, failures and billing when the key is not yours](modules/daily-2026-11-30.md#q5) | 企业级商家想用自己的 Claude API key：当 key 不属于你时，速率限制、数据保留设置、故障和计费该怎么处理 |
