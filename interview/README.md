@@ -3,11 +3,21 @@
 后端面试题（Go 为主、Java 为辅），中英双语，每天 5 道，覆盖 Go、System Design、Database、Middleware、Java & CS。
 每题包含题目、参考答案（默认折叠）、追问和词汇表。
 
-共 49 天、245 道题。
+共 50 天、250 道题。
 
 - 数据：`interview/data/YYYY-MM-DD.json`（与 Interview Drill 页面的 `days` 集合结构一致）
 - 重新生成 Markdown：在仓库根目录执行 `go run ./interview/render`
 - Agent 面试速成：[agent/README.md](agent/README.md)
+
+## [2026-11-30](days/2026-11-30.md)
+
+| # | Topic | Difficulty | Title | 标题 |
+| --- | --- | --- | --- | --- |
+| 1 | Go | Medium | [The conversion-upload latency dashboard shows 0 ms for every call, and failed uploads are logged with a nil error](days/2026-11-30.md#q1) | 转化回传的延迟仪表盘显示每次调用都是 0 ms，失败的上传在日志里记录的错误却是 nil |
+| 2 | System Design | Medium | [Scheduled sales: merchants set a Black Friday price for three days and a two-hour flash sale on top, and the storefront, checkout and Google feed show three different prices](days/2026-11-30.md#q2) | 定时促销：商家设置了为期三天的黑五价格，叠加一个两小时的限时抢购，结果店铺前台、结账和 Google feed 显示了三个不同的价格 |
+| 3 | Database | Hard | [Two catalog-sync workers upsert overlapping product batches, and Postgres reports "deadlock detected" every few minutes](days/2026-11-30.md#q3) | 两个目录同步 worker 对有重叠的商品批次做 upsert，Postgres 每隔几分钟就报一次「deadlock detected」 |
+| 4 | Middleware | Hard | [One RabbitMQ consumer takes 50,000 product-sync messages at once and runs out of memory; after it restarts, every message is redelivered while the other consumers sat idle](days/2026-11-30.md#q4) | 一个 RabbitMQ 消费者一次拿走了 5 万条商品同步消息并耗尽内存；重启之后所有消息都被重新投递，而其他消费者一直闲着 |
+| 5 | Java & CS | Senior | [After every deploy, the Java product API's p99 latency jumps for several minutes, and the first requests to each new pod time out at the ad platform's webhook deadline](days/2026-11-30.md#q5) | 每次发布之后，Java 商品 API 的 p99 延迟都会飙升好几分钟，每个新 Pod 收到的最初一批请求还会超过广告平台 webhook 的时限 |
 
 ## [2026-11-29](days/2026-11-29.md)
 
