@@ -3,11 +3,21 @@
 后端面试题（Go 为主、Java 为辅），中英双语，每天 5 道，覆盖 Go、System Design、Database、Middleware、Java & CS。
 每题包含题目、参考答案（默认折叠）、追问和词汇表。
 
-共 50 天、250 道题。
+共 51 天、255 道题。
 
 - 数据：`interview/data/YYYY-MM-DD.json`（与 Interview Drill 页面的 `days` 集合结构一致）
 - 重新生成 Markdown：在仓库根目录执行 `go run ./interview/render`
 - Agent 面试速成：[agent/README.md](agent/README.md)
+
+## [2026-12-01](days/2026-12-01.md)
+
+| # | Topic | Difficulty | Title | 标题 |
+| --- | --- | --- | --- | --- |
+| 1 | Go | Medium | [Products with no tags reach Google with one empty tag, and some tags arrive with a leading space: strings.Split on a supplier's tag column](days/2026-12-01.md#q1) | 没有标签的商品到了 Google 那边却带着一个空标签，有些标签前面还多了个空格：对供应商标签列使用 strings.Split |
+| 2 | System Design | Hard | [Two-way listing sync with a marketplace: the merchant edits a title in the marketplace's own seller portal, and the next sync overwrites it, or theirs overwrites ours](days/2026-12-01.md#q2) | 与电商平台的双向商品同步：商家在平台自己的卖家后台改了标题，下一次同步就把它覆盖掉了，或者反过来，平台的覆盖了我们的 |
+| 3 | Database | Senior | [Adding multi-currency prices to a 3-million-row products table that three services write to, without downtime: expand, migrate, contract](days/2026-12-01.md#q3) | 要给一张有 300 万行、被三个服务同时写入的商品表加上多币种价格，而且不能停机：扩展、迁移、收缩 |
+| 4 | Middleware | Medium | [The "recently viewed" list on the storefront shows the same product three times and keeps growing forever: LPUSH without dedupe or a cap](days/2026-12-01.md#q4) | 店铺前台的「最近浏览」列表里，同一个商品出现了三次，而且列表无限增长：没有去重也没有上限的 LPUSH |
+| 5 | Java & CS | Hard | [Report requests hang forever during a traffic spike: CompletableFuture.supplyAsync on a pool with DiscardPolicy never completes the discarded tasks](days/2026-12-01.md#q5) | 流量高峰时报表请求永远挂起：在使用 DiscardPolicy 的线程池上调用 CompletableFuture.supplyAsync，被丢弃的任务永远不会完成 |
 
 ## [2026-11-30](days/2026-11-30.md)
 
