@@ -3,7 +3,7 @@
 面向后端工程师的 AI Agent 面试题，中英双语，按模块从 Agent 循环一路讲到生产环境；之后每天追加一组新题。
 每题包含题目、参考答案（默认折叠）、追问和词汇表，中文逐段放在英文下面。
 
-共 54 个模块、254 道题。
+共 55 个模块、259 道题。
 
 - 数据：`interview/agent/data/<模块 id>.json`（与 Agent 面试速成页面的 `modules` 集合结构一致）
 - 重新生成 Markdown：在仓库根目录执行 `go run ./interview/render -dir interview/agent -kind modules`
@@ -747,3 +747,17 @@ Five new agent questions: bursts of chat messages that started parallel runs, to
 | 3 | Safety & Security | Hard | [The catalog agent copies a supplier's product titles into a CSV export, and one title is a spreadsheet formula that sends data to an outside site when the merchant opens the file](modules/daily-2026-11-30.md#q3) | 目录 Agent 把供应商的商品标题复制进一份 CSV 导出，其中一个标题是电子表格公式，商家一打开文件就会把数据发往外部网站 |
 | 4 | Evals & Observability | Medium | [The full agent eval takes two hours, so engineers merge prompt changes without running it: designing a fast tier for every pull request](modules/daily-2026-11-30.md#q4) | 完整的 Agent 评测要跑两个小时，于是工程师不跑评测就合并提示词修改：为每个拉取请求设计一个快速档 |
 | 5 | Production | Senior | [Enterprise merchants want to bring their own Claude API key: rate limits, data retention settings, failures and billing when the key is not yours](modules/daily-2026-11-30.md#q5) | 企业级商家想用自己的 Claude API key：当 key 不属于你时，速率限制、数据保留设置、故障和计费该怎么处理 |
+
+## [Daily set · Dec 1 · 每日新题 · 12 月 1 日](modules/daily-2026-12-01.md)
+
+Five new agent questions: repeated reads of the same settings within one run, a stale fact winning over a newer one in a long session, risk-weighted sampling for quality review, worker agents overwriting each other's files, and a semantic answer cache that confused opposite questions.
+
+> 五道新的 Agent 题：同一次运行中反复读取相同设置、长会话里旧事实压过新事实、为质量评审做按风险加权的抽样、worker Agent 互相覆盖对方的文件，以及把相反问题混为一谈的语义答案缓存。
+
+| # | Topic | Difficulty | Title | 标题 |
+| --- | --- | --- | --- | --- |
+| 1 | Agent Loop | Medium | [During one store audit the agent calls get_store_settings 14 times and list_shipping_zones 9 times, each a slow, billed call to a partner API](modules/daily-2026-12-01.md#q1) | 在一次店铺审计中，Agent 调用了 14 次 get_store_settings、9 次 list_shipping_zones，每次都是一个又慢又要计费的合作方 API 调用 |
+| 2 | Context & Memory | Hard | [Forty minutes into a session, the agent reads stock again and gets 0 units, but still promises the merchant 12, from a read 30 turns earlier](modules/daily-2026-12-01.md#q2) | 会话进行到第 40 分钟，Agent 又读了一次库存，得到的是 0 件，却仍然按 30 轮之前读到的数据，向商家承诺有 12 件 |
+| 3 | Evals & Observability | Medium | [The review team reads 100 random conversations a week and almost never sees the risky ones: designing risk-weighted sampling for quality review](modules/daily-2026-12-01.md#q3) | 评审团队每周随机阅读 100 段对话，却几乎看不到有风险的那些：为质量评审设计按风险加权的抽样 |
+| 4 | Multi-agent | Hard | [Five worker agents in one Managed Agents session each write report.csv to the same path, and the coordinator merges a file with only the last worker's rows](modules/daily-2026-12-01.md#q4) | 在一个 Managed Agents 会话里，五个 worker Agent 都把 report.csv 写到同一个路径，结果协调者合并的文件里只有最后一个 worker 的数据 |
+| 5 | RAG | Senior | [To cut costs, the team adds a semantic answer cache, and shoppers asking "can I return it after 30 days?" get the answer to "within 30 days"](modules/daily-2026-12-01.md#q5) | 为了降低成本，团队加了一个语义答案缓存，结果顾客问「30 天之后还能退吗？」，得到的却是「30 天之内能不能退」的答案 |
