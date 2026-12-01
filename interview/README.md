@@ -3,11 +3,21 @@
 后端面试题（Go 为主、Java 为辅），中英双语，每天 5 道，覆盖 Go、System Design、Database、Middleware、Java & CS。
 每题包含题目、参考答案（默认折叠）、追问和词汇表。
 
-共 51 天、255 道题。
+共 52 天、260 道题。
 
 - 数据：`interview/data/YYYY-MM-DD.json`（与 Interview Drill 页面的 `days` 集合结构一致）
 - 重新生成 Markdown：在仓库根目录执行 `go run ./interview/render`
 - Agent 面试速成：[agent/README.md](agent/README.md)
+
+## [2026-12-02](days/2026-12-02.md)
+
+| # | Topic | Difficulty | Title | 标题 |
+| --- | --- | --- | --- | --- |
+| 1 | Go | Hard | [Behind the load balancer, a few webhook deliveries a day fail with 502, although the Go service logs no errors and its latency is fine](days/2026-12-02.md#q1) | 在负载均衡器后面，每天都有少量 webhook 投递以 502 失败，而 Go 服务没有任何错误日志，延迟也正常 |
+| 2 | System Design | Medium | [A merchant changes their Facebook password, the Meta connection silently breaks, and ads stop syncing for six days before anyone notices](days/2026-12-02.md#q2) | 一位商家修改了 Facebook 密码，Meta 连接悄无声息地断开了，广告同步停了六天才被人发现 |
+| 3 | Database | Hard | [German shoppers searching for "Schuh" find no shoes: the product search's tsvector is built with the english configuration](days/2026-12-02.md#q3) | 德国顾客搜索「Schuh」却找不到鞋子：商品搜索的 tsvector 是用 english 配置构建的 |
+| 4 | Middleware | Senior | [Shopping carts live only in Redis; after a crash the last moments of cart changes are gone, and a replica failover loses more: designing for durability](days/2026-12-02.md#q4) | 购物车只存在 Redis 里；一次崩溃后最近的购物车修改全丢了，一次副本故障切换又丢了更多：为持久性做设计 |
+| 5 | Java & CS | Medium | [A 24-hour sale scheduled the day before clocks change ends an hour early in Berlin: LocalDateTime arithmetic and fixed offsets](days/2026-12-02.md#q5) | 在时钟调整前一天开始的 24 小时促销，在柏林提前一小时结束了：LocalDateTime 运算与固定偏移量 |
 
 ## [2026-12-01](days/2026-12-01.md)
 

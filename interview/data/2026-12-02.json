@@ -1,0 +1,201 @@
+{
+  "date": "2026-12-02",
+  "generatedAt": "2026-12-02T06:47:40+08:00",
+  "questions": [
+    {
+      "id": "20261202-1",
+      "topic": "Go",
+      "difficulty": "Hard",
+      "title": "Behind the load balancer, a few webhook deliveries a day fail with 502, although the Go service logs no errors and its latency is fine",
+      "title_zh": "在负载均衡器后面，每天都有少量 webhook 投递以 502 失败，而 Go 服务没有任何错误日志，延迟也正常",
+      "question": "A Go service receives conversion webhooks from ad platforms through a cloud load balancer that keeps connections to backends open between requests. A small number of requests fail with 502 every day, mostly after quiet periods. The Go service never logs these requests at all. Its `http.Server` sets `IdleTimeout` to a few seconds.\n\nExplain the 502s and fix them.",
+      "question_zh": "一个 Go 服务通过云负载均衡器接收广告平台的转化 webhook，负载均衡器会在请求之间保持与后端的连接。每天都有少量请求以 502 失败，大多发生在一段空闲期之后。Go 服务完全没有记录到这些请求。它的 `http.Server` 把 `IdleTimeout` 设成了几秒钟。\n\n解释这些 502，并修复它们。",
+      "answer": "**Why it happens.** The load balancer keeps a pool of idle keep-alive connections to each backend, and so does the Go server, each with its own idle timeout. When the backend's timeout is shorter, the backend closes an idle connection while the balancer still considers it reusable. If the balancer sends a request on that connection at the same moment, the request hits a closed socket, the balancer gets a reset or EOF, and it returns 502. The request never reached the handler, so the service logs nothing.\n\nA local reproduction with a raw keep-alive client: the server, with `IdleTimeout` of 2 seconds, closed the idle connection at 2 seconds. When the client reused it at 3 seconds, the write succeeded but the read returned EOF, which is what a balancer turns into a 502.\n\n**The fix: the side that reuses connections must time out first.**\n\n```go\nsrv := &http.Server{\n\tHandler:           mux,\n\tReadHeaderTimeout: 10 * time.Second,\n\t// Longer than the load balancer's idle timeout, so the balancer\n\t// always closes an idle connection first, never the backend.\n\tIdleTimeout: lbIdleTimeout + 30*time.Second,\n}\n```\n\n- Set the backend's `IdleTimeout` longer than the balancer's idle timeout, read from the balancer's configuration, not guessed.\n- Know the default: when `IdleTimeout` is zero, Go uses `ReadTimeout`, and if both are zero there is no idle timeout. A short `ReadTimeout` therefore silently shortens idle connections too.\n- On shutdown, use `Shutdown`, which closes idle connections and waits for active ones, and fail the readiness check first so the balancer stops sending new requests.\n\n**Defend in depth.** Webhook senders retry, so make handlers idempotent by event ID. Monitor the balancer's backend connection errors separately from your own 5xx: they are the only place this failure shows.\n\n**Trade-offs.** Longer idle timeouts keep more idle connections and file descriptors open on the backend, which is cheap unless there are very many balancer nodes.",
+      "answer_zh": "**原因。** 负载均衡器为每个后端维护着一个空闲的长连接池，Go 服务器也是如此，各自有自己的空闲超时。当后端的超时更短时，后端会关闭一个空闲连接，而负载均衡器仍然认为它可以复用。如果负载均衡器恰好在这时通过这个连接发送请求，请求就会撞上一个已关闭的套接字，负载均衡器收到连接重置或 EOF，于是返回 502。请求从未到达处理函数，所以服务什么也没有记录。\n\n用一个原始的长连接客户端在本地复现：`IdleTimeout` 设为 2 秒的服务器，在第 2 秒关闭了空闲连接。客户端在第 3 秒复用这个连接时，写入成功了，读取却返回了 EOF，而负载均衡器正是会把这种情况变成 502。\n\n**修复方案：复用连接的那一方必须先超时。**\n\n```go\nsrv := &http.Server{\n\tHandler:           mux,\n\tReadHeaderTimeout: 10 * time.Second,\n\t// Longer than the load balancer's idle timeout, so the balancer\n\t// always closes an idle connection first, never the backend.\n\tIdleTimeout: lbIdleTimeout + 30*time.Second,\n}\n```\n\n- 把后端的 `IdleTimeout` 设得比负载均衡器的空闲超时更长，这个值要从负载均衡器的配置里读出来，而不是靠猜。\n- 要了解默认值：当 `IdleTimeout` 为零时，Go 会使用 `ReadTimeout`；如果两者都为零，就没有空闲超时。所以一个很短的 `ReadTimeout`，也会悄悄地缩短空闲连接的存活时间。\n- 停机时使用 `Shutdown`，它会关闭空闲连接，并等待活跃的连接完成；同时先让就绪检查失败，这样负载均衡器就会停止发送新请求。\n\n**纵深防御。** webhook 的发送方会重试，所以要让处理函数按事件 ID 做到幂等。把负载均衡器上的后端连接错误，和你自己的 5xx 分开监控：这种故障只会在那里显现。\n\n**权衡。** 更长的空闲超时，会让后端保持更多的空闲连接和文件描述符，这通常代价不大，除非负载均衡器的节点非常多。",
+      "followups": [
+        "The same problem appears between your Go client and a partner API. Which side's timeout must be shorter there?",
+        "How would you confirm this diagnosis from the balancer's logs?"
+      ],
+      "followups_zh": [
+        "同样的问题也出现在你的 Go 客户端和某个合作方 API 之间。那种情况下，哪一方的超时必须更短？",
+        "你会如何从负载均衡器的日志里证实这个诊断？"
+      ],
+      "vocab": [
+        {
+          "en": "keep-alive",
+          "zh": "长连接"
+        },
+        {
+          "en": "idle timeout",
+          "zh": "空闲超时"
+        },
+        {
+          "en": "connection reset",
+          "zh": "连接重置"
+        },
+        {
+          "en": "graceful shutdown",
+          "zh": "优雅停机"
+        }
+      ]
+    },
+    {
+      "id": "20261202-2",
+      "topic": "System Design",
+      "difficulty": "Medium",
+      "title": "A merchant changes their Facebook password, the Meta connection silently breaks, and ads stop syncing for six days before anyone notices",
+      "title_zh": "一位商家修改了 Facebook 密码，Meta 连接悄无声息地断开了，广告同步停了六天才被人发现",
+      "question": "Merchants connect their Meta, Google and TikTok ad accounts through OAuth. When a merchant changes their password, removes a permission or loses admin rights on the ad account, the stored token stops working. Today the sync job logs the error and retries every hour. One merchant's catalog and conversions stopped reaching Meta for six days; they found out from falling sales.\n\nDesign connection health for ad platforms.",
+      "question_zh": "商家通过 OAuth 连接他们的 Meta、Google 和 TikTok 广告账户。当商家修改密码、撤销某项权限，或者失去广告账户的管理员权限时，已保存的令牌就会失效。目前同步任务只是记录错误，然后每小时重试一次。有一个商家的商品目录和转化数据连续六天没有到达 Meta；他们是从下滑的销量里才发现的。\n\n为广告平台连接设计健康状态管理。",
+      "answer": "**Why nobody noticed.** The job treated every failure as transient and retried forever. An authorization failure is different: no retry will fix it, only the merchant can. The system had the information within a minute and told no one.\n\n**Model each connection as a state machine.**\n\n```go\n// observe updates a connection from the outcome of a real API call.\n// Auth failures need the merchant; everything else is ours to retry.\nfunc (c *Conn) observe(status int, authErr bool, now time.Time) (notify string) {\n\tswitch {\n\tcase status < 400:\n\t\tc.transientFails = 0\n\t\tif c.State != Healthy {\n\t\t\tc.State, c.Since = Healthy, now\n\t\t\treturn \"tell merchant: connection restored\"\n\t\t}\n\tcase authErr: // token revoked, password changed, permission removed\n\t\tif c.State != NeedsReauth {\n\t\t\tc.State, c.Since = NeedsReauth, now\n\t\t\treturn \"tell merchant now: reconnect \" + c.Platform + \" (syncs paused)\"\n\t\t}\n\tdefault: // 429, 5xx, timeouts\n\t\tc.transientFails++\n\t\tif c.transientFails >= 5 && c.State == Healthy {\n\t\t\tc.State, c.Since = Degraded, now\n\t\t}\n\t}\n\treturn \"\"\n}\n```\n\n- In a local run, a 503 and a 429 kept the connection healthy, the first 401 moved it to `needs_reauth` and produced one notification, a second 401 produced none, and the next success restored it and told the merchant.\n- Classify by the platform's error codes, not just HTTP status: some platforms report expired or revoked tokens with specific error codes in the body. Keep the mapping per platform.\n\n**Act on the state.**\n\n- `needs_reauth`: pause syncs for that connection, show a banner in the admin, and send an email with a one-click reconnect link. Remind once a day, not every hour.\n- Run a cheap health check, such as reading the ad account, daily for connections with no recent traffic, so quiet merchants are caught too.\n- After reconnecting, resume from where sync stopped: queue the conversions and catalog changes collected while paused, within the platform's limits on how old an event may be.\n\n**Trade-offs.** Misclassifying a temporary error as an auth failure pauses a healthy merchant and sends a confusing email; require the platform's specific auth error, or two in a row, before switching. Too many reminders train merchants to ignore them, so escalate through account managers for large merchants instead.",
+      "answer_zh": "**为什么没人发现。** 这个任务把每次失败都当作暂时性的，并且永远重试下去。授权失败则不同：任何重试都修不好它，只有商家本人才能修复。系统在一分钟之内就掌握了这个信息，却没有告诉任何人。\n\n**把每个连接建模成一个状态机。**\n\n```go\n// observe updates a connection from the outcome of a real API call.\n// Auth failures need the merchant; everything else is ours to retry.\nfunc (c *Conn) observe(status int, authErr bool, now time.Time) (notify string) {\n\tswitch {\n\tcase status < 400:\n\t\tc.transientFails = 0\n\t\tif c.State != Healthy {\n\t\t\tc.State, c.Since = Healthy, now\n\t\t\treturn \"tell merchant: connection restored\"\n\t\t}\n\tcase authErr: // token revoked, password changed, permission removed\n\t\tif c.State != NeedsReauth {\n\t\t\tc.State, c.Since = NeedsReauth, now\n\t\t\treturn \"tell merchant now: reconnect \" + c.Platform + \" (syncs paused)\"\n\t\t}\n\tdefault: // 429, 5xx, timeouts\n\t\tc.transientFails++\n\t\tif c.transientFails >= 5 && c.State == Healthy {\n\t\t\tc.State, c.Since = Degraded, now\n\t\t}\n\t}\n\treturn \"\"\n}\n```\n\n- 在一次本地运行中，一次 503 和一次 429 都没有改变连接的健康状态；第一次 401 把它转为 `needs_reauth`，并发出了一条通知；第二次 401 没有再发通知；下一次成功则恢复了连接，并告知了商家。\n- 要根据平台的错误码来分类，而不仅仅是 HTTP 状态码：有些平台会在响应体里，用特定的错误码表示令牌过期或被撤销。为每个平台分别维护这份映射。\n\n**根据状态采取行动。**\n\n- `needs_reauth`：暂停该连接的同步，在后台显示横幅提示，并发送一封带一键重连链接的邮件。每天提醒一次，而不是每小时一次。\n- 对最近没有流量的连接，每天做一次低成本的健康检查，比如读取一下广告账户，这样安静的商家也能被及时发现。\n- 重新连接之后，从同步中断的地方继续：把暂停期间积累的转化和目录变更排入队列，同时遵守平台对事件可以有多旧的限制。\n\n**权衡。** 把暂时性错误误判为授权失败，会让一个健康的商家被暂停，还会发出一封令人困惑的邮件；所以要等到收到平台明确的授权错误，或者连续出现两次，再切换状态。提醒太多会让商家学会忽视它们，所以对大商家要改为通过客户经理来升级处理。",
+      "followups": [
+        "Conversions queued while a connection was broken are older than the platform accepts. What do you do with them?",
+        "How would you show connection health across all merchants to your support team?"
+      ],
+      "followups_zh": [
+        "连接断开期间排队的转化数据，已经超出了平台接受的时间范围。你会怎么处理？",
+        "你会如何向客服团队展示所有商家的连接健康状况？"
+      ],
+      "vocab": [
+        {
+          "en": "connection health",
+          "zh": "连接健康状态"
+        },
+        {
+          "en": "reauthorization",
+          "zh": "重新授权"
+        },
+        {
+          "en": "state machine",
+          "zh": "状态机"
+        },
+        {
+          "en": "transient error",
+          "zh": "暂时性错误"
+        }
+      ]
+    },
+    {
+      "id": "20261202-3",
+      "topic": "Database",
+      "difficulty": "Hard",
+      "title": "German shoppers searching for \"Schuh\" find no shoes: the product search's tsvector is built with the english configuration",
+      "title_zh": "德国顾客搜索「Schuh」却找不到鞋子：商品搜索的 tsvector 是用 english 配置构建的",
+      "question": "Product search uses Postgres full-text search: `to_tsvector(title) @@ plainto_tsquery(:q)` with a GIN index. It works for English stores. German shoppers searching \"Schuh\" do not find products titled \"Damen Schuhe\", and searching for words like \"für\" matches almost everything. Someone then rewrote the query with `to_tsvector('german', title)` and search became slow for every store.\n\nExplain both problems and design multilingual search.",
+      "question_zh": "商品搜索用的是 Postgres 全文检索：`to_tsvector(title) @@ plainto_tsquery(:q)`，配有一个 GIN 索引。对英文店铺来说一切正常。可德国顾客搜索「Schuh」时，找不到标题为「Damen Schuhe」的商品；而搜索「für」这类词，又几乎什么都能匹配上。后来有人把查询改写成了 `to_tsvector('german', title)`，结果每家店铺的搜索都变慢了。\n\n解释这两个问题，并设计多语言搜索。",
+      "answer": "**Why German fails.** Without an explicit configuration, `to_tsvector` uses `default_text_search_config`, which was `pg_catalog.english` on the local test server. The English configuration does not stem German words or know German stop words. Locally, English kept \"schuhe\" and \"für\" as tokens, while German produced \"schuh\" and dropped \"für\". A query for \"Schuh\" matched \"Damen Schuhe\" only under the German configuration.\n\n**Why the rewrite was slow.** An expression index is used only when the query uses exactly the same expression. The index was built on one configuration, the query used another, so the planner fell back to a sequential scan. In the local test, a matching configuration used the GIN index, and a different one ran a parallel sequential scan over 200,000 rows.\n\n**The fix: store the language with the product.**\n\n```sql\n-- One language per product, stored with the row\nALTER TABLE products ADD COLUMN lang regconfig NOT NULL DEFAULT 'simple';\nALTER TABLE products ADD COLUMN tsv tsvector\n  GENERATED ALWAYS AS (to_tsvector(lang, title)) STORED;\nCREATE INDEX products_tsv_idx ON products USING gin (tsv);\n\n-- Query with the shopper's storefront language\nSELECT id FROM products WHERE tsv @@ plainto_tsquery('german', 'Schuh');\n```\n\n- A generated `tsvector` column uses each row's own configuration, and one GIN index covers every language. The query then compares stored vectors, so there is no expression to mismatch.\n- Query with the language of the storefront the shopper is on, and filter by store, so a German query does not run against English stemming rules by accident.\n- Always pass the configuration explicitly; never rely on the server default, which can differ between environments.\n\n**Trade-offs.** Stemming helps recall but loses exactness: SKUs and brand names often need a `simple` configuration or a separate exact-match path. Compound words, common in German, are only partly handled by stemming. When search quality becomes a product feature, a dedicated search engine is usually the next step; Postgres full-text search is a good start, not the end.",
+      "answer_zh": "**为什么德语会失败。** 不指定配置时，`to_tsvector` 会使用 `default_text_search_config`，在本地测试服务器上它是 `pg_catalog.english`。英文配置既不会对德语词做词干提取，也不认识德语的停用词。在本地，英文配置把「schuhe」和「für」都保留为词元，而德语配置得到的是「schuh」，并去掉了「für」。只有在德语配置下，查询「Schuh」才能匹配到「Damen Schuhe」。\n\n**为什么改写后变慢了。** 只有当查询使用完全相同的表达式时，表达式索引才会被使用。索引建在一种配置上，查询用的却是另一种，于是规划器退回到了顺序扫描。在本地测试中，配置一致时使用了 GIN 索引；配置不同时，则对 20 万行做了并行顺序扫描。\n\n**修复方案：把语言和商品存在一起。**\n\n```sql\n-- One language per product, stored with the row\nALTER TABLE products ADD COLUMN lang regconfig NOT NULL DEFAULT 'simple';\nALTER TABLE products ADD COLUMN tsv tsvector\n  GENERATED ALWAYS AS (to_tsvector(lang, title)) STORED;\nCREATE INDEX products_tsv_idx ON products USING gin (tsv);\n\n-- Query with the shopper's storefront language\nSELECT id FROM products WHERE tsv @@ plainto_tsquery('german', 'Schuh');\n```\n\n- 生成列 `tsvector` 使用每一行自己的配置，一个 GIN 索引就能覆盖所有语言。查询时比较的是存储好的向量，也就不存在表达式对不上的问题了。\n- 按顾客所在店铺的语言来查询，并按店铺过滤，这样德语查询就不会意外地套用英文的词干规则。\n- 始终显式传入配置；绝不依赖服务器的默认值，因为不同环境下它可能不一样。\n\n**权衡。** 词干提取能提高召回率，却会损失精确性：SKU 和品牌名通常需要用 `simple` 配置，或者走一条单独的精确匹配路径。德语中常见的复合词，词干提取只能处理一部分。当搜索质量变成一项产品功能时，下一步通常是使用专门的搜索引擎；Postgres 全文检索是一个好的起点，而不是终点。",
+      "followups": [
+        "A product's title is in German but its description is in English. How do you index it?",
+        "How would you migrate an existing tsvector column to per-row languages without blocking writes?"
+      ],
+      "followups_zh": [
+        "一个商品的标题是德语，描述却是英文。你会如何为它建索引？",
+        "你会如何把一个已有的 tsvector 列迁移为按行区分语言，同时不阻塞写入？"
+      ],
+      "vocab": [
+        {
+          "en": "text search configuration",
+          "zh": "全文检索配置"
+        },
+        {
+          "en": "stemming",
+          "zh": "词干提取"
+        },
+        {
+          "en": "stop word",
+          "zh": "停用词"
+        },
+        {
+          "en": "expression index",
+          "zh": "表达式索引"
+        },
+        {
+          "en": "generated column",
+          "zh": "生成列"
+        }
+      ]
+    },
+    {
+      "id": "20261202-4",
+      "topic": "Middleware",
+      "difficulty": "Senior",
+      "title": "Shopping carts live only in Redis; after a crash the last moments of cart changes are gone, and a replica failover loses more: designing for durability",
+      "title_zh": "购物车只存在 Redis 里；一次崩溃后最近的购物车修改全丢了，一次副本故障切换又丢了更多：为持久性做设计",
+      "question": "The storefront stores carts in Redis to keep checkout fast. After a Redis process crash, shoppers reported items missing from carts they had just updated. Later, a primary failed and a replica was promoted; carts changed in the seconds before the failover were lost, and a few shoppers paid for an older version of their cart.\n\nExplain what Redis guarantees and design cart storage.",
+      "question_zh": "店铺前台把购物车存在 Redis 里，以保证结账够快。一次 Redis 进程崩溃之后，顾客反映刚刚更新过的购物车里少了商品。后来又有一次，主节点故障，一个副本被提升为主节点；故障切换前几秒内修改过的购物车都丢了，还有几位顾客按购物车的旧版本付了款。\n\n解释 Redis 能保证什么，并设计购物车的存储方案。",
+      "answer": "**The core idea.** Redis acknowledges a write when it is in memory. What survives a crash depends on persistence settings, and what survives a failover depends on replication, which is asynchronous. Decide what each piece of data can afford to lose, then pick the store and settings to match.\n\n**What each layer guarantees.**\n\n- **Persistence.** RDB snapshots are periodic, so a crash loses writes since the last snapshot. The append-only file logs writes and is synced according to `appendfsync`: `always`, `everysec` or `no`. A local Redis started without a config file reported `appendonly no` and `appendfsync everysec`: no AOF at all unless you turn it on.\n- **Replication.** A primary acknowledges before replicas receive the write. If it fails, the promoted replica may lack the latest writes, and they are gone. `WAIT` blocks until a number of replicas acknowledge, but it does not make Redis strongly consistent; locally, `WAIT 1 100` returned 0 after its timeout with no replicas.\n\n```text\nappendonly yes\nappendfsync everysec        # always: fsync per write; no: leave it to the OS\nmin-replicas-to-write 1     # refuse writes when no replica is connected\nmin-replicas-max-lag 10\n```\n\n**A design that matches the data.**\n\n- **Carts:** losing the last second is annoying, not costly. Keep them in Redis with AOF `everysec` and replicas, and also write cart changes to Postgres asynchronously, so a shopper who logs in tomorrow still has their cart.\n- **Checkout:** never charge from a cart snapshot that can be lost. At checkout, copy the cart into an order row in Postgres inside a transaction, compute the total from that row, and charge that amount. The order is the source of truth from then on.\n- Version each cart and check the version at payment, so a shopper never pays for a cart that differs from what they saw.\n\n**Trade-offs.** `appendfsync always` is the most durable and the slowest; `everysec` can lose about a second of writes. `min-replicas-to-write` refuses writes when replicas are missing, trading availability for safety. A database for carts costs latency; most stores use Redis for speed and a durable store for anything involving money.",
+      "answer_zh": "**核心思想。** Redis 在写入进入内存时就会确认。崩溃后能保留什么，取决于持久化设置；故障切换后能保留什么，取决于复制，而复制是异步的。先决定每一类数据能承受多少丢失，再选择相应的存储和设置。\n\n**每一层分别保证什么。**\n\n- **持久化。** RDB 快照是定期生成的，所以崩溃会丢失上次快照之后的写入。AOF（仅追加文件）会记录写入，并按照 `appendfsync` 的设置同步到磁盘：`always`、`everysec` 或 `no`。一个不带配置文件启动的本地 Redis 显示的是 `appendonly no` 和 `appendfsync everysec`：除非你主动开启，否则根本没有 AOF。\n- **复制。** 主节点会在副本收到写入之前就确认。如果主节点故障，被提升的副本可能缺少最新的写入，这些写入就丢了。`WAIT` 会阻塞，直到一定数量的副本确认，但它并不能让 Redis 变成强一致的；在本地没有副本的情况下，`WAIT 1 100` 在超时后返回了 0。\n\n```text\nappendonly yes\nappendfsync everysec        # always: fsync per write; no: leave it to the OS\nmin-replicas-to-write 1     # refuse writes when no replica is connected\nmin-replicas-max-lag 10\n```\n\n**一个与数据相匹配的设计。**\n\n- **购物车：** 丢失最后一秒的数据很烦人，但代价不大。把它们放在开启了 AOF `everysec` 并带有副本的 Redis 里，同时异步地把购物车变更写入 Postgres，这样第二天登录的顾客依然能看到自己的购物车。\n- **结账：** 绝不要基于一个可能丢失的购物车快照来扣款。结账时，在一个事务里把购物车复制成 Postgres 中的一行订单，根据这一行计算总额，再按这个金额扣款。从那一刻起，订单就是事实依据。\n- 给每个购物车加上版本号，并在付款时校验版本，这样顾客就绝不会为一个和他们所看到的不一样的购物车付款。\n\n**权衡。** `appendfsync always` 最持久，也最慢；`everysec` 可能丢失大约一秒的写入。`min-replicas-to-write` 会在副本缺失时拒绝写入，用可用性换取安全性。把购物车放进数据库会增加延迟；大多数店铺都用 Redis 来求速度，而凡是涉及金钱的东西，都放进持久化的存储里。",
+      "followups": [
+        "How would you test what your Redis setup loses during a failover?",
+        "Sessions and rate-limit counters are also in Redis. What durability does each need?",
+        "When would you choose a database with synchronous replication instead?"
+      ],
+      "followups_zh": [
+        "你会如何测试你的 Redis 部署在故障切换时会丢失什么？",
+        "会话和限流计数器也放在 Redis 里。它们各自需要怎样的持久性？",
+        "什么时候你会转而选择一个支持同步复制的数据库？"
+      ],
+      "vocab": [
+        {
+          "en": "append-only file",
+          "zh": "仅追加文件（AOF）"
+        },
+        {
+          "en": "asynchronous replication",
+          "zh": "异步复制"
+        },
+        {
+          "en": "failover",
+          "zh": "故障切换"
+        },
+        {
+          "en": "durability",
+          "zh": "持久性"
+        },
+        {
+          "en": "source of truth",
+          "zh": "事实依据"
+        }
+      ]
+    },
+    {
+      "id": "20261202-5",
+      "topic": "Java & CS",
+      "difficulty": "Medium",
+      "title": "A 24-hour sale scheduled the day before clocks change ends an hour early in Berlin: LocalDateTime arithmetic and fixed offsets",
+      "title_zh": "在时钟调整前一天开始的 24 小时促销，在柏林提前一小时结束了：LocalDateTime 运算与固定偏移量",
+      "question": "Merchants schedule sales in their store's local time. The Java service parses the start as a `LocalDateTime`, adds 24 hours, and converts both ends to UTC using the offset that applied at the start. A Berlin merchant's sale from Saturday 12:00 to Sunday 12:00 on the weekend clocks went back ended at 11:00 local time, and a sale set for 02:30 on the spring-forward night started at a time that does not exist.\n\nExplain and fix.",
+      "question_zh": "商家按店铺所在地的本地时间设置促销。Java 服务把开始时间解析为 `LocalDateTime`，加上 24 小时，再用开始时刻适用的偏移量把两端都转换成 UTC。一位柏林商家在时钟回拨的那个周末设置了从周六 12:00 到周日 12:00 的促销，结果它在本地时间 11:00 就结束了；还有一个设在春季拨快时钟那天夜里 02:30 的促销，开始时间根本不存在。\n\n解释原因并修复。",
+      "answer": "**Why it happens.** `LocalDateTime` has no time zone, so it cannot know that a day had 25 hours. Converting the end with the start's offset assumes the offset never changes. Berlin moved from UTC+2 to UTC+1 overnight, so the computed end, 12:00 at +02:00, is 11:00 local time.\n\nChecked with Java 21 for October 24, 2026 at 12:00 in Berlin:\n\n- `plusDays(1)` on a `ZonedDateTime` gave Sunday 12:00 at +01:00, an elapsed 25 hours.\n- `plusHours(24)` gave Sunday 11:00, exactly 24 hours later.\n- The buggy path, `LocalDateTime` plus 24 hours with the start's offset, gave 11:00 Berlin time.\n- 02:30 on March 29, 2026 does not exist in Berlin and was moved to 03:30; 02:30 on October 25 happens twice, and Java picked the earlier offset unless asked for the later one.\n\n**The fix.**\n\n```java\nZoneId zone = ZoneId.of(store.timeZone());            // e.g. Europe/Berlin\nZonedDateTime start = LocalDateTime.parse(input).atZone(zone);\nZonedDateTime end = start.plusDays(1);                // same wall-clock time tomorrow\n// or, if the merchant means \"exactly 24 hours\":\nZonedDateTime end24 = start.plusHours(24);\nInstant startUtc = start.toInstant(), endUtc = end.toInstant();   // store instants\n```\n\n- Do calendar arithmetic on `ZonedDateTime` with the store's zone ID, never on a fixed offset, then store `Instant`s.\n- Decide what \"24 hours\" means with the merchant: until the same clock time tomorrow, or exactly 24 hours. Show the resulting end time in the admin before saving.\n- Validate local times in gaps and overlaps, and ask the merchant instead of guessing silently.\n\n**Trade-offs.** Storing instants is correct for events, but recurring schedules such as \"every day at 09:00\" must store the zone and local time and compute each instance, or they drift by an hour twice a year.",
+      "answer_zh": "**原因。** `LocalDateTime` 没有时区，所以它无法知道某一天有 25 个小时。用开始时刻的偏移量去转换结束时间，等于假定偏移量永远不变。柏林在那天夜里从 UTC+2 变成了 UTC+1，所以算出来的结束时间 +02:00 的 12:00，其实是本地时间 11:00。\n\n用 Java 21 对柏林 2026 年 10 月 24 日 12:00 做了验证：\n\n- 在 `ZonedDateTime` 上调用 `plusDays(1)`，得到的是周日 +01:00 的 12:00，实际经过了 25 小时。\n- `plusHours(24)` 得到的是周日 11:00，恰好过了 24 小时。\n- 有 bug 的那条路径，即 `LocalDateTime` 加 24 小时再套用开始时刻的偏移量，得到的是柏林时间 11:00。\n- 2026 年 3 月 29 日的 02:30 在柏林并不存在，被调整成了 03:30；而 10 月 25 日的 02:30 出现了两次，除非明确要求使用较晚的那个，否则 Java 选择的是较早的偏移量。\n\n**修复方案。**\n\n```java\nZoneId zone = ZoneId.of(store.timeZone());            // e.g. Europe/Berlin\nZonedDateTime start = LocalDateTime.parse(input).atZone(zone);\nZonedDateTime end = start.plusDays(1);                // same wall-clock time tomorrow\n// or, if the merchant means \"exactly 24 hours\":\nZonedDateTime end24 = start.plusHours(24);\nInstant startUtc = start.toInstant(), endUtc = end.toInstant();   // store instants\n```\n\n- 用店铺的时区 ID 在 `ZonedDateTime` 上做日历运算，绝不用固定偏移量，然后存储 `Instant`。\n- 和商家确定「24 小时」的含义：是到明天的同一钟点，还是恰好 24 小时。保存之前，在后台展示计算出的结束时间。\n- 对落在时间空档和重叠中的本地时间做校验，并询问商家，而不是悄悄地猜。\n\n**权衡。** 对于事件，存储时刻是正确的；但像「每天 09:00」这样的周期性排期，必须存储时区和本地时间，再逐次计算每个实例，否则每年会有两次偏差一个小时。",
+      "followups": [
+        "Which Java types would you use for a store's opening hours, and why?",
+        "How would you test scheduling code around DST changes?"
+      ],
+      "followups_zh": [
+        "你会用哪些 Java 类型来表示店铺的营业时间？为什么？",
+        "你会如何测试夏令时切换前后的排期代码？"
+      ],
+      "vocab": [
+        {
+          "en": "daylight saving time",
+          "zh": "夏令时"
+        },
+        {
+          "en": "time zone ID",
+          "zh": "时区 ID"
+        },
+        {
+          "en": "UTC offset",
+          "zh": "UTC 偏移量"
+        },
+        {
+          "en": "gap and overlap",
+          "zh": "时间空档与重叠"
+        }
+      ]
+    }
+  ]
+}
