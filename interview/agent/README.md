@@ -3,7 +3,7 @@
 面向后端工程师的 AI Agent 面试题，中英双语，按模块从 Agent 循环一路讲到生产环境；之后每天追加一组新题。
 每题包含题目、参考答案（默认折叠）、追问和词汇表，中文逐段放在英文下面。
 
-共 55 个模块、259 道题。
+共 56 个模块、264 道题。
 
 - 数据：`interview/agent/data/<模块 id>.json`（与 Agent 面试速成页面的 `modules` 集合结构一致）
 - 重新生成 Markdown：在仓库根目录执行 `go run ./interview/render -dir interview/agent -kind modules`
@@ -761,3 +761,17 @@ Five new agent questions: repeated reads of the same settings within one run, a 
 | 3 | Evals & Observability | Medium | [The review team reads 100 random conversations a week and almost never sees the risky ones: designing risk-weighted sampling for quality review](modules/daily-2026-12-01.md#q3) | 评审团队每周随机阅读 100 段对话，却几乎看不到有风险的那些：为质量评审设计按风险加权的抽样 |
 | 4 | Multi-agent | Hard | [Five worker agents in one Managed Agents session each write report.csv to the same path, and the coordinator merges a file with only the last worker's rows](modules/daily-2026-12-01.md#q4) | 在一个 Managed Agents 会话里，五个 worker Agent 都把 report.csv 写到同一个路径，结果协调者合并的文件里只有最后一个 worker 的数据 |
 | 5 | RAG | Senior | [To cut costs, the team adds a semantic answer cache, and shoppers asking "can I return it after 30 days?" get the answer to "within 30 days"](modules/daily-2026-12-01.md#q5) | 为了降低成本，团队加了一个语义答案缓存，结果顾客问「30 天之后还能退吗？」，得到的却是「30 天之内能不能退」的答案 |
+
+## [Daily set · Dec 2 · 每日新题 · 12 月 2 日](modules/daily-2026-12-02.md)
+
+Five new agent questions: a forged webhook that starts a refund agent, a tool result cut short without telling the model, a tool that reports success when the API refused the action, near-duplicate regional articles crowding out the right one in retrieval, and a renamed API field turning into confident zeros in merchant reports.
+
+> 五道新的 Agent 题：伪造的 webhook 启动了退款 Agent、工具结果被截断却没告诉模型、API 拒绝了操作工具却报告成功、近似重复的地区文章在检索中挤掉了正确的那篇，以及被改名的 API 字段在商家报告里变成了自信的零。
+
+| # | Topic | Difficulty | Title | 标题 |
+| --- | --- | --- | --- | --- |
+| 1 | Safety & Security | Hard | [The order-cancelled webhook that starts the refund agent checks no signature, and a forged event gets a full refund issued for an order that was never cancelled](modules/daily-2026-12-02.md#q1) | 触发退款 Agent 的「订单已取消」webhook 不校验任何签名，一个伪造的事件让一笔从未取消过的订单被全额退款 |
+| 2 | Context & Memory | Medium | ["How many orders did I have in November?" The agent answers 74, because the harness cut the order list at 2,000 characters and nothing told the model](modules/daily-2026-12-02.md#q2) | 「我 11 月有多少订单？」Agent 回答 74，因为框架把订单列表截断在了 2,000 个字符，却没有任何东西告诉模型 |
+| 3 | Tools & MCP | Hard | [The create_discount tool reports success whenever the shop API returns HTTP 200, and the agent tells a merchant their WINTER15 code is live when it was never created](modules/daily-2026-12-02.md#q3) | 只要店铺 API 返回 HTTP 200，create_discount 工具就报告成功，于是 Agent 告诉商家 WINTER15 优惠码已经生效，可它根本没有被创建 |
+| 4 | RAG | Medium | [A German shopper asks about delivery to the islands, and the help assistant's top five results are the same shipping article from five regional help centers](modules/daily-2026-12-02.md#q4) | 一位德国顾客询问送货到海岛的事，帮助助手检索到的前五条结果，是同一篇配送文章在五个地区帮助中心的版本 |
+| 5 | Production | Senior | [An ad platform retires the API version the reporting tools were pinned to, a field is renamed, and the agent tells hundreds of merchants their ad spend fell to zero](modules/daily-2026-12-02.md#q5) | 一个广告平台下线了报表工具所固定的 API 版本，一个字段被改了名，于是 Agent 告诉数百位商家他们的广告花费降到了零 |

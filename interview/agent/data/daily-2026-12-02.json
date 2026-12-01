@@ -1,0 +1,209 @@
+{
+  "id": "daily-2026-12-02",
+  "order": 20261202,
+  "kind": "daily",
+  "title": "Daily set · Dec 2",
+  "title_zh": "每日新题 · 12 月 2 日",
+  "summary": "Five new agent questions: a forged webhook that starts a refund agent, a tool result cut short without telling the model, a tool that reports success when the API refused the action, near-duplicate regional articles crowding out the right one in retrieval, and a renamed API field turning into confident zeros in merchant reports.",
+  "summary_zh": "五道新的 Agent 题：伪造的 webhook 启动了退款 Agent、工具结果被截断却没告诉模型、API 拒绝了操作工具却报告成功、近似重复的地区文章在检索中挤掉了正确的那篇，以及被改名的 API 字段在商家报告里变成了自信的零。",
+  "generatedAt": "2026-12-02T06:54:53+08:00",
+  "questions": [
+    {
+      "id": "agent-daily-20261202-1",
+      "topic": "Safety & Security",
+      "difficulty": "Hard",
+      "title": "The order-cancelled webhook that starts the refund agent checks no signature, and a forged event gets a full refund issued for an order that was never cancelled",
+      "title_zh": "触发退款 Agent 的「订单已取消」webhook 不校验任何签名，一个伪造的事件让一笔从未取消过的订单被全额退款",
+      "question": "When a store sends an \"order cancelled\" webhook, an agent starts: it reads the event, decides on a refund under the merchant's policy, issues it and emails the shopper. The endpoint accepts any POST with a valid-looking JSON body. Someone who learned the URL sent events for real order IDs, and the agent refunded orders that had already shipped. A second attempt put a sentence in the cancellation reason field telling the agent to refund shipping too.\n\nFix the design.",
+      "question_zh": "当店铺发出「订单已取消」的 webhook 时，一个 Agent 就会启动：它读取事件，按商家的政策决定是否退款，执行退款，再给顾客发邮件。这个端点接受任何带有看起来合法的 JSON 正文的 POST 请求。有人得知了这个 URL，用真实的订单号发送了事件，Agent 就给早已发货的订单退了款。第二次攻击则在取消原因字段里放了一句话，让 Agent 把运费也一起退掉。\n\n修复这个设计。",
+      "answer": "**The core idea.** A webhook is a claim from the outside world, not a fact. Two questions must be answered before an agent acts on it: did the claim really come from the sender, and is it still true? A signature answers the first. Only reading the order from the source of truth answers the second.\n\n**Step one: authenticate the sender.** Verify the signature before parsing anything, over the raw body, with a constant-time comparison, and reject old timestamps so a captured event cannot be replayed later.\n\n```go\n// verifyWebhook checks that the sender knows the shared secret, that the\n// body was not changed, and that the event is recent. It does not make\n// the event true: the handler still reads the order from the source API.\nfunc verifyWebhook(secret []byte, body []byte, ts, sig string, now time.Time) error {\n\tsent, err := strconv.ParseInt(ts, 10, 64)\n\tif err != nil {\n\t\treturn errors.New(\"bad timestamp\")\n\t}\n\tif d := now.Sub(time.Unix(sent, 0)); d > 5*time.Minute || d < -5*time.Minute {\n\t\treturn errors.New(\"stale or future timestamp\")\n\t}\n\tmac := hmac.New(sha256.New, secret)\n\tmac.Write([]byte(ts + \".\" + string(body)))\n\twant := mac.Sum(nil)\n\tgot, err := hex.DecodeString(sig)\n\tif err != nil || !hmac.Equal(got, want) {\n\t\treturn errors.New(\"signature mismatch\")\n\t}\n\treturn nil\n}\n```\n\n- In a local run, a correctly signed event passed, a body with an added field failed, a signature made with a guessed secret failed, and the same valid event sent an hour later was rejected as stale.\n- Keep a record of processed event IDs as well: the timestamp window narrows replays, it does not end them.\n\n**Step two: do not let the payload decide anything.** Treat the event as a hint that something happened, then read the order from the store's API with the agent's own credentials. The refund decision uses the order's real status, amounts and shipment state, never the webhook's copy. If the order is not cancelled, the run ends with no action.\n\n**Step three: free text stays data.** The cancellation reason is written by a shopper and may contain instructions. Pass it to the model clearly marked as customer-written content, and make sure no wording in it can widen what the agent may do.\n\n- Enforce limits in the refund tool, not the prompt: the amount cannot exceed what was paid, shipping refunds follow a policy flag, and refunds above a threshold need a human.\n- Make the refund idempotent per order, so duplicates and replays cannot pay twice.\n- Alert on signature failures and on refunds for orders already shipped; both are signs of probing.\n\n**Trade-offs.** Re-reading the order costs one API call per event and adds a dependency on the store's API being up; queue and retry rather than trusting the payload when it is down. Secrets must be rotated without downtime, so accept two valid secrets during a rotation.",
+      "answer_zh": "**核心思想。** webhook 是来自外部世界的一个说法，而不是事实。在 Agent 依据它行动之前，必须回答两个问题：这个说法真的来自发送方吗？它现在仍然成立吗？签名回答第一个问题。只有从事实来源读取订单，才能回答第二个问题。\n\n**第一步：验证发送方身份。** 在解析任何内容之前先校验签名：基于原始请求体计算，用恒定时间比较，并拒绝过旧的时间戳，这样被截获的事件就无法在之后被重放。\n\n```go\n// verifyWebhook checks that the sender knows the shared secret, that the\n// body was not changed, and that the event is recent. It does not make\n// the event true: the handler still reads the order from the source API.\nfunc verifyWebhook(secret []byte, body []byte, ts, sig string, now time.Time) error {\n\tsent, err := strconv.ParseInt(ts, 10, 64)\n\tif err != nil {\n\t\treturn errors.New(\"bad timestamp\")\n\t}\n\tif d := now.Sub(time.Unix(sent, 0)); d > 5*time.Minute || d < -5*time.Minute {\n\t\treturn errors.New(\"stale or future timestamp\")\n\t}\n\tmac := hmac.New(sha256.New, secret)\n\tmac.Write([]byte(ts + \".\" + string(body)))\n\twant := mac.Sum(nil)\n\tgot, err := hex.DecodeString(sig)\n\tif err != nil || !hmac.Equal(got, want) {\n\t\treturn errors.New(\"signature mismatch\")\n\t}\n\treturn nil\n}\n```\n\n- 在一次本地运行中，签名正确的事件通过了校验；多加了一个字段的正文没有通过；用猜测的密钥生成的签名没有通过；同一个合法事件在一小时后再次发送，则因为过期而被拒绝。\n- 同时记录已处理过的事件 ID：时间戳窗口只能缩小重放的空间，并不能杜绝重放。\n\n**第二步：不要让事件内容决定任何事情。** 把事件当作「发生了某件事」的提示，然后用 Agent 自己的凭据，从店铺的 API 读取订单。退款决定依据的是订单真实的状态、金额和发货状态，而绝不是 webhook 里的那份副本。如果订单并没有被取消，这次运行就不采取任何行动、直接结束。\n\n**第三步：自由文本始终只是数据。** 取消原因是顾客写的，里面可能包含指令。把它传给模型时要清楚地标明是顾客所写的内容，并确保其中任何措辞都无法扩大 Agent 可以做的事情。\n\n- 在退款工具里强制执行限制，而不是在提示词里：金额不能超过已支付的金额，运费是否退还取决于一个政策开关，超过阈值的退款需要人工处理。\n- 让退款按订单做到幂等，这样重复事件和重放都无法造成两次付款。\n- 对签名校验失败、以及对已发货订单的退款发出告警；两者都是有人在试探的迹象。\n\n**权衡。** 重新读取订单，每个事件都要多花一次 API 调用，还会依赖店铺 API 的可用性；当它不可用时，应该排队重试，而不是转而信任事件内容。密钥必须能在不停机的情况下轮换，所以在轮换期间要同时接受两个有效的密钥。",
+      "followups": [
+        "The sender does not sign its webhooks at all. What do you do?",
+        "Which events in your system could start an agent run, and how would you list their trust levels?",
+        "How would you test the refund agent against forged and replayed events before launch?"
+      ],
+      "followups_zh": [
+        "发送方根本不对 webhook 签名。你会怎么做？",
+        "你的系统里有哪些事件可以启动一次 Agent 运行？你会如何列出它们各自的信任级别？",
+        "上线之前，你会如何用伪造和重放的事件来测试这个退款 Agent？"
+      ],
+      "vocab": [
+        {
+          "en": "webhook signature",
+          "zh": "webhook 签名"
+        },
+        {
+          "en": "replay attack",
+          "zh": "重放攻击"
+        },
+        {
+          "en": "source of truth",
+          "zh": "事实来源"
+        },
+        {
+          "en": "constant-time comparison",
+          "zh": "恒定时间比较"
+        },
+        {
+          "en": "idempotent",
+          "zh": "幂等的"
+        }
+      ]
+    },
+    {
+      "id": "agent-daily-20261202-2",
+      "topic": "Context & Memory",
+      "difficulty": "Medium",
+      "title": "\"How many orders did I have in November?\" The agent answers 74, because the harness cut the order list at 2,000 characters and nothing told the model",
+      "title_zh": "「我 11 月有多少订单？」Agent 回答 74，因为框架把订单列表截断在了 2,000 个字符，却没有任何东西告诉模型",
+      "question": "To keep the context small, the harness cuts every tool result at a fixed number of characters. A merchant asked how many orders they had in November. The `list_orders` tool returned all 1,243 orders, the harness kept the first 2,000 characters, and the agent counted what it saw and answered with confidence.\n\nExplain the failure and redesign how large results reach the model.",
+      "question_zh": "为了让上下文保持精简，框架把每个工具结果都截断在固定的字符数。一位商家问自己 11 月有多少订单。`list_orders` 工具返回了全部 1,243 个订单，框架只保留了前 2,000 个字符，Agent 数了数它看到的部分，然后自信地给出了答案。\n\n解释这个故障，并重新设计大结果如何传给模型。",
+      "answer": "**The core idea.** The model can only reason about what it sees. If a list is cut and nothing says so, a partial list looks complete, and counting it gives a wrong answer that sounds right. Large results must say what they left out, and questions about totals need tools that compute totals.\n\n**What happened.** In a local reproduction, 1,243 orders serialized to about 33,000 characters. Cut at 2,000, the text ended in the middle of the list at order 74, with no closing bracket and no count. The model saw 74 orders and no sign of more.\n\n**Truncate in the tool, where the structure is known:**\n\n```go\n// page is what the tool returns to the model. It always says how much it\n// left out and how to get the rest, so a partial list never looks complete.\ntype page struct {\n\tOrders     []Order `json:\"orders\"`\n\tReturned   int     `json:\"returned\"`\n\tTotal      int     `json:\"total_matching\"`\n\tTruncated  bool    `json:\"truncated\"`\n\tNextCursor string  `json:\"next_cursor,omitempty\"`\n\tNote       string  `json:\"note,omitempty\"`\n}\n\nfunc listOrdersResult(all []Order, limit int) page {\n\tp := page{Total: len(all)}\n\tif len(all) > limit {\n\t\tp.Orders, p.Truncated = all[:limit], true\n\t\tp.NextCursor = all[limit-1].ID\n\t\tp.Note = fmt.Sprintf(\"showing %d of %d; use cursor for more, or call count_orders/sum_orders for totals\", limit, len(all))\n\t} else {\n\t\tp.Orders = all\n\t}\n\tp.Returned = len(p.Orders)\n\treturn p\n}\n```\n\n- The result reports how many items it returned, how many match, and how to get the next page, so a partial list cannot be mistaken for the whole.\n- Add aggregate tools, such as `count_orders` and `sum_orders` with date filters, so totals come from the database rather than from the model counting rows.\n- Keep a harness-level cap as a safety net, but when it fires, append a clear note with the original size, so the model knows the text is incomplete.\n- Cut on item boundaries, never in the middle of a record. A half-printed order can be read as a real order with a missing total, which is a second wrong fact on top of the wrong count.\n\n**Prompt for it too.** Tell the model that totals must come from the aggregate tools, and that when a result says it is truncated, it must not count or sum the visible rows.\n\n**Trade-offs.** Smaller pages keep context small but need more calls to see everything; aggregate tools answer the common questions cheaply but cannot cover every possible query. Watch traces for answers that quote numbers equal to a page size: they often mean the model counted a page.",
+      "answer_zh": "**核心思想。** 模型只能对它看到的内容进行推理。如果一个列表被截断了，而又没有任何说明，那么部分列表看起来就是完整的，数一数就会得到一个听起来正确、实际上错误的答案。大的结果必须说明自己省略了什么，而关于总数的问题，需要能直接计算总数的工具。\n\n**发生了什么。** 在一次本地复现中，1,243 个订单序列化之后大约有 33,000 个字符。截断在 2,000 个字符时，文本停在了列表中间的第 74 个订单，没有右括号，也没有总数。模型看到了 74 个订单，却看不到还有更多的任何迹象。\n\n**在知道数据结构的工具里做截断：**\n\n```go\n// page is what the tool returns to the model. It always says how much it\n// left out and how to get the rest, so a partial list never looks complete.\ntype page struct {\n\tOrders     []Order `json:\"orders\"`\n\tReturned   int     `json:\"returned\"`\n\tTotal      int     `json:\"total_matching\"`\n\tTruncated  bool    `json:\"truncated\"`\n\tNextCursor string  `json:\"next_cursor,omitempty\"`\n\tNote       string  `json:\"note,omitempty\"`\n}\n\nfunc listOrdersResult(all []Order, limit int) page {\n\tp := page{Total: len(all)}\n\tif len(all) > limit {\n\t\tp.Orders, p.Truncated = all[:limit], true\n\t\tp.NextCursor = all[limit-1].ID\n\t\tp.Note = fmt.Sprintf(\"showing %d of %d; use cursor for more, or call count_orders/sum_orders for totals\", limit, len(all))\n\t} else {\n\t\tp.Orders = all\n\t}\n\tp.Returned = len(p.Orders)\n\treturn p\n}\n```\n\n- 结果会报告它返回了多少条、总共有多少条匹配，以及如何获取下一页，这样部分列表就不会被误认为是全部。\n- 增加聚合类工具，比如带日期过滤的 `count_orders` 和 `sum_orders`，让总数来自数据库，而不是由模型去数行数。\n- 保留框架层面的上限作为安全网，但当它被触发时，要附上一条清楚的说明，写明原始大小，让模型知道这段文本是不完整的。\n- 按条目的边界截断，绝不在一条记录的中间截断。一个只打印了一半的订单，可能会被当成一个缺少总额的真实订单，这就在错误的计数之上又多了一个错误的事实。\n\n**提示词里也要说明。** 告诉模型，总数必须来自聚合工具；当某个结果表明自己被截断时，不能对可见的行做计数或求和。\n\n**权衡。** 页面越小，上下文就越精简，但要看到全部内容就需要更多次调用；聚合工具能以很低的成本回答常见问题，却无法覆盖所有可能的查询。在追踪记录里留意那些引用的数字恰好等于页大小的答案：它们往往意味着模型数的只是一页。",
+      "followups": [
+        "How would you find other tools whose results are silently cut today?",
+        "When should a tool return a file reference instead of the data itself?"
+      ],
+      "followups_zh": [
+        "你会如何找出目前还有哪些工具的结果正在被悄悄截断？",
+        "什么时候工具应该返回一个文件引用，而不是数据本身？"
+      ],
+      "vocab": [
+        {
+          "en": "truncation",
+          "zh": "截断"
+        },
+        {
+          "en": "pagination cursor",
+          "zh": "分页游标"
+        },
+        {
+          "en": "aggregate tool",
+          "zh": "聚合类工具"
+        },
+        {
+          "en": "silent failure",
+          "zh": "无声的失败"
+        }
+      ]
+    },
+    {
+      "id": "agent-daily-20261202-3",
+      "topic": "Tools & MCP",
+      "difficulty": "Hard",
+      "title": "The create_discount tool reports success whenever the shop API returns HTTP 200, and the agent tells a merchant their WINTER15 code is live when it was never created",
+      "title_zh": "只要店铺 API 返回 HTTP 200，create_discount 工具就报告成功，于是 Agent 告诉商家 WINTER15 优惠码已经生效，可它根本没有被创建",
+      "question": "The marketing agent creates discount codes through a tool that calls the shop's GraphQL API. The tool returns \"Success\" whenever the HTTP status is 200. The API, like many GraphQL APIs, answers 200 even when a mutation fails, and puts the reason in a `userErrors` list. A merchant announced WINTER15 to their mailing list; the code had failed because it already existed, and shoppers got \"invalid code\" at checkout.\n\nFix the tool and explain how tool results should report failure.",
+      "question_zh": "营销 Agent 通过一个工具来创建优惠码，这个工具调用的是店铺的 GraphQL API。只要 HTTP 状态码是 200，这个工具就返回「Success」。而这个 API 和许多 GraphQL API 一样，即使变更操作失败了也会返回 200，并把失败原因放在一个 `userErrors` 列表里。一位商家把 WINTER15 群发给了邮件订阅者；这个优惠码其实因为已经存在而创建失败了，顾客在结账时看到的是「优惠码无效」。\n\n修复这个工具，并说明工具结果应该如何报告失败。",
+      "answer": "**The core idea.** The model learns what happened only from the tool result. If the tool says \"Success\", the model will believe it and tell the merchant. A tool must report the outcome of the action, not of the HTTP request, and failures must be marked as failures.\n\n**Why HTTP status is not enough.** GraphQL commonly separates transport from outcome: errors in the request appear in a top-level `errors` list, and business rule failures, such as a duplicate code, appear in the mutation's `userErrors` with the object set to null. A 200 only says the server answered.\n\n**Check every place a failure can hide:**\n\n```go\n// toolResult returns the text for the tool_result block and whether to\n// set is_error on it.\nfunc toolResult(httpStatus int, body []byte) (string, bool) {\n\tif httpStatus >= 300 {\n\t\treturn fmt.Sprintf(\"shop API returned HTTP %d; not created\", httpStatus), true\n\t}\n\tvar r createDiscountResp\n\tif err := json.Unmarshal(body, &r); err != nil {\n\t\treturn \"unreadable response from shop API; not created\", true\n\t}\n\tif len(r.Errors) > 0 {\n\t\treturn \"shop API error: \" + r.Errors[0].Message + \"; not created\", true\n\t}\n\tdc := r.Data.DiscountCreate\n\tif len(dc.UserErrors) > 0 {\n\t\tvar msgs []string\n\t\tfor _, e := range dc.UserErrors {\n\t\t\tmsgs = append(msgs, strings.Join(e.Field, \".\")+\": \"+e.Message)\n\t\t}\n\t\treturn \"discount NOT created: \" + strings.Join(msgs, \"; \"), true\n\t}\n\tif dc.Discount == nil {\n\t\treturn \"shop API returned no discount and no error; treat as not created\", true\n\t}\n\treturn fmt.Sprintf(\"created discount %s with code %s\", dc.Discount.ID, dc.Discount.Code), false\n}\n```\n\n- In a local run, a real success returned the new ID and code, a duplicate code returned \"discount NOT created: code: Code must be unique\" as an error, and a response with neither a discount nor an error was also treated as a failure.\n- Return failures as a `tool_result` with `is_error` set to true and a message the model can act on. Claude typically acknowledges the error and tries another approach or asks the merchant.\n- Treat an unexpected shape as failure. A tool that assumes success when it cannot tell turns surprises into false claims.\n\n**Confirm what matters.** For actions the merchant will announce to customers, read back the created object and return its real state, such as the code, its start date and whether it is active. The agent's message to the merchant should quote that state, not the request.\n\n**Test the tool, not just the agent.** Keep recorded API responses for success, each known user error, top-level errors and empty results, and run the tool against them in CI. Most false-success bugs are in the wrapper, not the model.\n\n**Trade-offs.** Reading back adds a call and latency to each write; reserve it for actions with outside consequences. Detailed error text helps the model recover, but strip anything sensitive, such as internal IDs or tokens, before it reaches the context.",
+      "answer_zh": "**核心思想。** 模型只能从工具结果中得知发生了什么。如果工具说「Success」，模型就会相信并告诉商家。工具必须报告的是这个动作的结果，而不是 HTTP 请求的结果，而且失败必须被标记为失败。\n\n**为什么只看 HTTP 状态码不够。** GraphQL 通常把传输层和业务结果分开：请求本身的错误出现在顶层的 `errors` 列表里；而业务规则上的失败，比如优惠码重复，则出现在变更操作的 `userErrors` 里，同时返回的对象为 null。200 只说明服务器作出了回应。\n\n**检查失败可能藏身的每一个地方：**\n\n```go\n// toolResult returns the text for the tool_result block and whether to\n// set is_error on it.\nfunc toolResult(httpStatus int, body []byte) (string, bool) {\n\tif httpStatus >= 300 {\n\t\treturn fmt.Sprintf(\"shop API returned HTTP %d; not created\", httpStatus), true\n\t}\n\tvar r createDiscountResp\n\tif err := json.Unmarshal(body, &r); err != nil {\n\t\treturn \"unreadable response from shop API; not created\", true\n\t}\n\tif len(r.Errors) > 0 {\n\t\treturn \"shop API error: \" + r.Errors[0].Message + \"; not created\", true\n\t}\n\tdc := r.Data.DiscountCreate\n\tif len(dc.UserErrors) > 0 {\n\t\tvar msgs []string\n\t\tfor _, e := range dc.UserErrors {\n\t\t\tmsgs = append(msgs, strings.Join(e.Field, \".\")+\": \"+e.Message)\n\t\t}\n\t\treturn \"discount NOT created: \" + strings.Join(msgs, \"; \"), true\n\t}\n\tif dc.Discount == nil {\n\t\treturn \"shop API returned no discount and no error; treat as not created\", true\n\t}\n\treturn fmt.Sprintf(\"created discount %s with code %s\", dc.Discount.ID, dc.Discount.Code), false\n}\n```\n\n- 在一次本地运行中，真正的成功返回了新的 ID 和优惠码；重复的优惠码返回的是「discount NOT created: code: Code must be unique」，并被标记为错误；既没有优惠码也没有错误的响应，同样被当作失败处理。\n- 把失败作为 `is_error` 设为 true 的 `tool_result` 返回，并附上模型可以据此行动的信息。Claude 通常会承认这个错误，然后换一种做法，或者去询问商家。\n- 把意料之外的响应结构当作失败。一个在无法判断时就默认成功的工具，会把意外变成虚假的声明。\n\n**确认真正重要的东西。** 对于商家会对外向顾客宣布的操作，要把创建出来的对象读回来，并返回它的真实状态，比如优惠码、生效日期以及是否已启用。Agent 给商家的消息应该引用这个状态，而不是请求的内容。\n\n**测试工具，而不仅仅是测试 Agent。** 保留一批录制好的 API 响应：成功、每一种已知的用户错误、顶层错误和空结果，并在 CI 里让工具跑一遍这些响应。大多数「虚假成功」的 bug 都出在封装层，而不是模型。\n\n**权衡。** 回读会让每次写入多一次调用、多一些延迟；所以只对那些会产生外部后果的操作这样做。详细的错误信息能帮助模型恢复，但在进入上下文之前，要去掉任何敏感内容，比如内部 ID 或令牌。",
+      "followups": [
+        "The API created the discount but returned a warning in userErrors. Success or failure?",
+        "How would you find other tools in your platform that report false success?"
+      ],
+      "followups_zh": [
+        "API 创建了优惠码，但在 userErrors 里返回了一条警告。这算成功还是失败？",
+        "你会如何找出平台里其他会报告虚假成功的工具？"
+      ],
+      "vocab": [
+        {
+          "en": "false success",
+          "zh": "虚假成功"
+        },
+        {
+          "en": "mutation",
+          "zh": "变更操作"
+        },
+        {
+          "en": "read-back",
+          "zh": "回读确认"
+        },
+        {
+          "en": "tool wrapper",
+          "zh": "工具封装层"
+        }
+      ]
+    },
+    {
+      "id": "agent-daily-20261202-4",
+      "topic": "RAG",
+      "difficulty": "Medium",
+      "title": "A German shopper asks about delivery to the islands, and the help assistant's top five results are the same shipping article from five regional help centers",
+      "title_zh": "一位德国顾客询问送货到海岛的事，帮助助手检索到的前五条结果，是同一篇配送文章在五个地区帮助中心的版本",
+      "question": "The merchant runs stores in several countries, each with its own copy of the help center. Most articles exist in every region with small differences in numbers. A shopper on the German store asked how long delivery to the North Sea islands takes. Retrieval returned the standard shipping-times article from the US, UK, German, Australian and Canadian help centers; the article about remote areas ranked sixth and was cut. The assistant answered with US delivery times.\n\nFix retrieval.",
+      "question_zh": "这位商家在好几个国家开设店铺，每个店铺都有自己的一份帮助中心。大多数文章在每个地区都有，只是数字略有不同。德国店铺的一位顾客问，送货到北海诸岛需要多久。检索返回的是美国、英国、德国、澳大利亚和加拿大帮助中心里的标准配送时间文章；关于偏远地区的那篇文章排在第六位，被截掉了。助手用美国的配送时间作了回答。\n\n修复检索。",
+      "answer": "**The core idea.** Five near-identical results carry one piece of information and use five slots. Retrieval should first remove what does not apply to this shopper, then keep one copy of each article, so the remaining slots go to different information.\n\n**Two separate problems.** First, scope: the US and Australian copies are not just redundant, they are wrong for a German shopper, and the model cannot tell which copy applies unless each chunk says so. Second, diversity: even within one region, many chunks of one article can crowd out other articles.\n\n**Filter by region, then keep one chunk per article:**\n\n```go\n// selectContext keeps the shopper's region (or the global copy), keeps\n// only the best chunk per article, and then takes the top k.\nfunc selectContext(hits []Chunk, region string, k int) []Chunk {\n\tbest := map[string]Chunk{}\n\tfor _, h := range hits {\n\t\tif h.Region != region && h.Region != \"global\" {\n\t\t\tcontinue\n\t\t}\n\t\tcur, seen := best[h.ArticleID]\n\t\tif !seen || h.Score > cur.Score || (h.Score == cur.Score && h.Region == region) {\n\t\t\tbest[h.ArticleID] = h\n\t\t}\n\t}\n\tout := make([]Chunk, 0, len(best))\n\tfor _, c := range best {\n\t\tout = append(out, c)\n\t}\n\tsort.Slice(out, func(i, j int) bool { return out[i].Score > out[j].Score })\n\tif len(out) > k {\n\t\tout = out[:k]\n\t}\n\treturn out\n}\n```\n\n- In a local run with eight hits, the naive top five were all the shipping-times article. Filtered to Germany with one chunk per article, the result was the German shipping article, the remote-areas article and the customs article.\n- Store a canonical article ID and a region on every chunk at indexing time. Without that metadata, near-duplicates have to be guessed from text similarity, which is slower and less reliable, and regional copies that differ in one number may not look similar enough to merge.\n- Filter before ranking where the index supports it, so the top results are drawn from the right region rather than filtered down after the fact.\n- Fall back to the global copy when the region has none, and say in the answer that it is general guidance.\n\n**Check the evaluation set.** Add questions that only a region-specific or less common article can answer, and track whether that article appears in the context, not just whether the answer sounds right.\n\n**Trade-offs.** Keeping one chunk per article can drop a second relevant section of a long article; allow two per article for long documents. Strict region filters fail when metadata is wrong, so monitor articles missing a region tag.",
+      "answer_zh": "**核心思想。** 五条几乎相同的结果只携带了一条信息，却占用了五个位置。检索应该先去掉对这位顾客不适用的内容，再让每篇文章只保留一份，这样剩下的位置才能留给不同的信息。\n\n**两个独立的问题。** 第一是适用范围：美国和澳大利亚的版本不只是重复，对德国顾客来说它们根本就是错的，而且除非每个片段都标明自己属于哪里，否则模型无法分辨哪个版本适用。第二是多样性：即使在同一个地区内，一篇文章的许多片段也可能把其他文章挤出去。\n\n**先按地区过滤，再让每篇文章只保留一个片段：**\n\n```go\n// selectContext keeps the shopper's region (or the global copy), keeps\n// only the best chunk per article, and then takes the top k.\nfunc selectContext(hits []Chunk, region string, k int) []Chunk {\n\tbest := map[string]Chunk{}\n\tfor _, h := range hits {\n\t\tif h.Region != region && h.Region != \"global\" {\n\t\t\tcontinue\n\t\t}\n\t\tcur, seen := best[h.ArticleID]\n\t\tif !seen || h.Score > cur.Score || (h.Score == cur.Score && h.Region == region) {\n\t\t\tbest[h.ArticleID] = h\n\t\t}\n\t}\n\tout := make([]Chunk, 0, len(best))\n\tfor _, c := range best {\n\t\tout = append(out, c)\n\t}\n\tsort.Slice(out, func(i, j int) bool { return out[i].Score > out[j].Score })\n\tif len(out) > k {\n\t\tout = out[:k]\n\t}\n\treturn out\n}\n```\n\n- 在一次有八条命中结果的本地运行中，简单取前五条，得到的全是配送时间文章。按德国过滤并且每篇文章只保留一个片段之后，结果是德国的配送文章、偏远地区文章和关税文章。\n- 在建索引时，为每个片段存储一个规范的文章 ID 和所属地区。没有这些元数据，就只能根据文本相似度去猜哪些是近似重复，这样既更慢也更不可靠，而且只差一个数字的地区版本，看起来也未必相似到足以被合并。\n- 在索引支持的情况下，先过滤再排序，这样排名靠前的结果本来就来自正确的地区，而不是事后再过滤剩下的。\n- 当该地区没有对应文章时，退回到全球通用版本，并在回答里说明这只是通用指引。\n\n**检查评测集。** 加入一些只有特定地区文章、或者较冷门的文章才能回答的问题，并跟踪这篇文章是否出现在上下文里，而不只是看答案听起来对不对。\n\n**权衡。** 每篇文章只保留一个片段，可能会丢掉长文章里第二个相关的章节；对于长文档，可以允许每篇文章保留两个。严格的地区过滤在元数据出错时会失效，所以要监控那些缺少地区标签的文章。",
+      "followups": [
+        "Some articles differ between regions only in one number. How would you avoid indexing near-identical copies at all?",
+        "How would you measure diversity in retrieved results?"
+      ],
+      "followups_zh": [
+        "有些文章在各地区之间只差一个数字。你会如何从根本上避免为几乎相同的副本建索引？",
+        "你会如何衡量检索结果的多样性？"
+      ],
+      "vocab": [
+        {
+          "en": "near-duplicate",
+          "zh": "近似重复"
+        },
+        {
+          "en": "metadata filter",
+          "zh": "元数据过滤"
+        },
+        {
+          "en": "canonical ID",
+          "zh": "规范 ID"
+        },
+        {
+          "en": "diversity",
+          "zh": "多样性"
+        }
+      ]
+    },
+    {
+      "id": "agent-daily-20261202-5",
+      "topic": "Production",
+      "difficulty": "Senior",
+      "title": "An ad platform retires the API version the reporting tools were pinned to, a field is renamed, and the agent tells hundreds of merchants their ad spend fell to zero",
+      "title_zh": "一个广告平台下线了报表工具所固定的 API 版本，一个字段被改了名，于是 Agent 告诉数百位商家他们的广告花费降到了零",
+      "question": "The weekly ad-report agent calls tools that read campaign insights from several ad platforms. The team pinned one platform's API version long ago and missed the notice that it would be retired. After the switch, the field holding spend came back under a new name. The Go tool decoded the response into a struct with a plain `float64`, the missing field became 0, and the agent wrote reports saying campaigns had stopped spending, with suggestions to raise bids.\n\nHow do you prevent and detect this class of failure across an agent platform?",
+      "question_zh": "每周广告报告 Agent 会调用一些工具，从几个广告平台读取广告活动的数据。团队很久以前固定了其中一个平台的 API 版本，却错过了这个版本即将下线的通知。切换之后，存放花费的字段换了一个新名字返回。Go 工具把响应解码到一个使用普通 `float64` 的结构体里，缺失的字段变成了 0，于是 Agent 写出的报告说广告活动已经停止花钱，还建议提高出价。\n\n在整个 Agent 平台上，你会如何预防并发现这一类故障？",
+      "answer": "**The core idea.** An agent turns whatever its tools return into confident prose. A tool that hides \"I don't know\" behind a default value creates a false fact, and the model has no way to notice. Tools must keep missing data visibly missing, and the platform must watch the outside APIs it depends on.\n\n**Why it happened.** Go's JSON decoder leaves a field at its zero value when the key is absent. Locally, a response with the spend field renamed decoded to a spend of 0, indistinguishable from a campaign that really spent nothing.\n\n**Make missing data visible in the tool:**\n\n```go\n// Pointer fields keep \"missing\" apart from \"zero\". A plain float64 would\n// turn a renamed or removed field into a confident 0.\ntype insightRow struct {\n\tCampaignID string   `json:\"campaign_id\"`\n\tSpend      *float64 `json:\"spend\"`\n}\n\ntype spendResult struct {\n\tCampaignID string   `json:\"campaign_id\"`\n\tSpend      *float64 `json:\"spend\"` // null when unknown\n\tStatus     string   `json:\"status\"`\n}\n\nfunc toResult(r insightRow) spendResult {\n\tif r.Spend == nil {\n\t\treturn spendResult{CampaignID: r.CampaignID, Status: \"spend missing from platform response; do not report a number\"}\n\t}\n\treturn spendResult{CampaignID: r.CampaignID, Spend: r.Spend, Status: \"ok\"}\n}\n```\n\n- Locally, a real zero came back as `\"spend\":0` with status ok, and the renamed field came back as null with a status telling the model not to report a number.\n- Validate each response against the fields the tool needs and fail the call when required ones are absent, rather than passing on a partial result.\n- Tell the model in the system prompt that a null or failed metric means \"unknown\" and must be reported as unavailable, never as zero.\n\n**Detect it at platform level.**\n\n- Keep an inventory of external API versions each tool uses, with the provider's end-of-life dates, and alert well ahead of them. Run contract tests against each provider's sandbox regularly.\n- Monitor the distribution of tool outputs: a sudden jump in zeros or nulls for one platform across many merchants is almost never real.\n- Hold outgoing reports when such an anomaly fires, and send them after review, instead of letting the agent explain a data bug as a business event.\n\n**Clean up.** Find every report and recommendation produced since the switch, correct them, and tell affected merchants what was wrong. Add the renamed response to the tool's test fixtures.\n\n**Trade-offs.** Failing on missing fields makes reports fail more often during provider changes, but a delayed report is better than a wrong one that leads merchants to change bids. Anomaly holds need a human on call and clear thresholds, or they become a queue nobody reviews.",
+      "answer_zh": "**核心思想。** Agent 会把工具返回的任何内容变成自信的文字。一个把「我不知道」藏在默认值后面的工具，会制造出一个虚假的事实，而模型根本没有办法察觉。工具必须让缺失的数据明显地呈现为缺失，平台也必须监控它所依赖的外部 API。\n\n**为什么会发生。** 当 JSON 中缺少某个键时，Go 的 JSON 解码器会让对应字段保持零值。在本地，一个花费字段被改名的响应，解码出来的花费是 0，和一个真的一分钱没花的广告活动完全无法区分。\n\n**在工具里让缺失的数据可见：**\n\n```go\n// Pointer fields keep \"missing\" apart from \"zero\". A plain float64 would\n// turn a renamed or removed field into a confident 0.\ntype insightRow struct {\n\tCampaignID string   `json:\"campaign_id\"`\n\tSpend      *float64 `json:\"spend\"`\n}\n\ntype spendResult struct {\n\tCampaignID string   `json:\"campaign_id\"`\n\tSpend      *float64 `json:\"spend\"` // null when unknown\n\tStatus     string   `json:\"status\"`\n}\n\nfunc toResult(r insightRow) spendResult {\n\tif r.Spend == nil {\n\t\treturn spendResult{CampaignID: r.CampaignID, Status: \"spend missing from platform response; do not report a number\"}\n\t}\n\treturn spendResult{CampaignID: r.CampaignID, Spend: r.Spend, Status: \"ok\"}\n}\n```\n\n- 在本地，真实的零值返回的是 `\"spend\":0`，状态为 ok；而被改名的字段返回的是 null，并附带一个状态，告诉模型不要报告任何数字。\n- 对照工具所需的字段校验每个响应；当必需字段缺失时，让这次调用失败，而不是把一个不完整的结果传下去。\n- 在系统提示词里告诉模型，值为 null 或获取失败的指标意味着「未知」，必须报告为暂不可用，绝不能报告为零。\n\n**在平台层面发现它。**\n\n- 维护一份清单，记录每个工具使用的外部 API 版本以及提供方公布的下线日期，并提前很久发出告警。定期针对每个提供方的沙箱环境运行契约测试。\n- 监控工具输出的分布：某个平台在大量商家身上突然出现大量零值或空值，这几乎从来都不是真实情况。\n- 当这类异常告警触发时，先扣住即将发出的报告，经过审核后再发送，而不是让 Agent 把一个数据 bug 解释成一个业务事件。\n\n**善后。** 找出切换之后生成的每一份报告和每一条建议，予以纠正，并告诉受影响的商家哪里出了错。把这个字段被改名的响应加入工具的测试样例中。\n\n**权衡。** 在缺少字段时直接失败，会让报告在提供方变更期间更频繁地失败；但一份延迟的报告，总好过一份让商家去调整出价的错误报告。异常扣留需要有人值班，也需要清晰的阈值，否则它会变成一个没人审核的队列。",
+      "followups": [
+        "A provider changes a field's meaning, not its name. How would you notice?",
+        "Who owns the inventory of external API versions in a team of agent engineers?",
+        "How would you tell merchants about reports that were already sent with wrong numbers?"
+      ],
+      "followups_zh": [
+        "某个提供方改变了一个字段的含义，而不是它的名字。你会如何察觉？",
+        "在一个 Agent 工程师团队里，外部 API 版本清单应该由谁负责？",
+        "对于已经带着错误数字发出去的报告，你会如何告知商家？"
+      ],
+      "vocab": [
+        {
+          "en": "zero value",
+          "zh": "零值"
+        },
+        {
+          "en": "contract test",
+          "zh": "契约测试"
+        },
+        {
+          "en": "end of life",
+          "zh": "生命周期终止（下线）"
+        },
+        {
+          "en": "anomaly detection",
+          "zh": "异常检测"
+        },
+        {
+          "en": "schema drift",
+          "zh": "结构漂移"
+        }
+      ]
+    }
+  ]
+}
