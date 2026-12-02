@@ -3,11 +3,21 @@
 后端面试题（Go 为主、Java 为辅），中英双语，每天 5 道，覆盖 Go、System Design、Database、Middleware、Java & CS。
 每题包含题目、参考答案（默认折叠）、追问和词汇表。
 
-共 52 天、260 道题。
+共 53 天、265 道题。
 
 - 数据：`interview/data/YYYY-MM-DD.json`（与 Interview Drill 页面的 `days` 集合结构一致）
 - 重新生成 Markdown：在仓库根目录执行 `go run ./interview/render`
 - Agent 面试速成：[agent/README.md](agent/README.md)
+
+## [2026-12-03](days/2026-12-03.md)
+
+| # | Topic | Difficulty | Title | 标题 |
+| --- | --- | --- | --- | --- |
+| 1 | Go | Senior | [A streamed feed upload through io.Pipe sends half a catalog as a complete file when the database fails, and leaks a goroutine with an open cursor when the upload is rejected](days/2026-12-03.md#q1) | 通过 io.Pipe 流式上传的商品 feed：数据库出错时，半份商品目录被当成完整文件发了出去；上传被拒绝时，又泄漏了一个持有打开游标的 goroutine |
+| 2 | System Design | Medium | [Merchants rename product URLs, and links from Google Shopping ads, Meta catalogs and old emails start returning 404: designing a redirect manager](days/2026-12-03.md#q2) | 商家修改了商品 URL，来自 Google 购物广告、Meta 商品目录和旧邮件的链接开始返回 404：设计一个重定向管理器 |
+| 3 | Database | Hard | [A bulk "set color" job wipes every attribute of the products it touches: jsonb_set returns NULL when its new value is NULL](days/2026-12-03.md#q3) | 一个批量「设置颜色」的任务清空了它处理过的商品的所有属性：jsonb_set 的新值为 NULL 时会返回 NULL |
+| 4 | Middleware | Medium | [Order events vanish during a Kafka broker restart, although WriteMessages returned no error: the Go producer was using kafka-go's default acks](days/2026-12-03.md#q4) | Kafka broker 重启期间订单事件消失了，可 WriteMessages 并没有返回错误：Go 生产者用的是 kafka-go 默认的 acks 设置 |
+| 5 | Java & CS | Hard | [One supplier adds the availability value "backorder", and the feed import's regex check takes seconds per row with every import thread at 100% CPU](days/2026-12-03.md#q5) | 一家供应商新增了库存状态值「backorder」，feed 导入的正则校验每行要花好几秒，所有导入线程的 CPU 都跑满了 |
 
 ## [2026-12-02](days/2026-12-02.md)
 
