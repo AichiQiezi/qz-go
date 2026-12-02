@@ -3,7 +3,7 @@
 面向后端工程师的 AI Agent 面试题，中英双语，按模块从 Agent 循环一路讲到生产环境；之后每天追加一组新题。
 每题包含题目、参考答案（默认折叠）、追问和词汇表，中文逐段放在英文下面。
 
-共 56 个模块、264 道题。
+共 57 个模块、269 道题。
 
 - 数据：`interview/agent/data/<模块 id>.json`（与 Agent 面试速成页面的 `modules` 集合结构一致）
 - 重新生成 Markdown：在仓库根目录执行 `go run ./interview/render -dir interview/agent -kind modules`
@@ -775,3 +775,17 @@ Five new agent questions: a forged webhook that starts a refund agent, a tool re
 | 3 | Tools & MCP | Hard | [The create_discount tool reports success whenever the shop API returns HTTP 200, and the agent tells a merchant their WINTER15 code is live when it was never created](modules/daily-2026-12-02.md#q3) | 只要店铺 API 返回 HTTP 200，create_discount 工具就报告成功，于是 Agent 告诉商家 WINTER15 优惠码已经生效，可它根本没有被创建 |
 | 4 | RAG | Medium | [A German shopper asks about delivery to the islands, and the help assistant's top five results are the same shipping article from five regional help centers](modules/daily-2026-12-02.md#q4) | 一位德国顾客询问送货到海岛的事，帮助助手检索到的前五条结果，是同一篇配送文章在五个地区帮助中心的版本 |
 | 5 | Production | Senior | [An ad platform retires the API version the reporting tools were pinned to, a field is renamed, and the agent tells hundreds of merchants their ad spend fell to zero](modules/daily-2026-12-02.md#q5) | 一个广告平台下线了报表工具所固定的 API 版本，一个字段被改了名，于是 Agent 告诉数百位商家他们的广告花费降到了零 |
+
+## [Daily set · Dec 3 · 每日新题 · 12 月 3 日](modules/daily-2026-12-03.md)
+
+Five new agent questions: parallel tool results paired with the wrong calls, a per-call latency metric that improved while tasks got slower, an ambiguous end_date that dropped the last day of every month, refund limits bypassed by splitting refunds, and a fan-out whose run time is set by its slowest worker.
+
+> 五道新的 Agent 题：并行工具结果被配到了错误的调用上、按调用统计的延迟变好了而任务却变慢了、含义模糊的 end_date 让每个月都少算最后一天、拆分退款绕过了退款限额，以及运行时间被最慢的 worker 决定的任务分发。
+
+| # | Topic | Difficulty | Title | 标题 |
+| --- | --- | --- | --- | --- |
+| 1 | Agent Loop | Hard | [To speed up stock checks, the harness runs parallel tool calls in goroutines, and the agent tells a merchant a sold-out jacket has 140 units](modules/daily-2026-12-03.md#q1) | 为了加快库存查询，框架用 goroutine 并行执行工具调用，结果 Agent 告诉商家一件已售罄的夹克还有 140 件库存 |
+| 2 | Evals & Observability | Medium | [After a release, the dashboard shows model calls 33% faster, and merchants say the assistant got slower](modules/daily-2026-12-03.md#q2) | 一次发布之后，仪表盘显示模型调用快了 33%，商家却说助手变慢了 |
+| 3 | Tools & MCP | Medium | [Asked for November's ad spend, the agent passes end_date 2026-11-30, the tool treats the end as exclusive, and the 30th is silently missing](modules/daily-2026-12-03.md#q3) | 被问到 11 月的广告花费时，Agent 传入 end_date 2026-11-30，工具却把结束日期当成不包含在内，30 日的数据就这样悄悄缺失了 |
+| 4 | Safety & Security | Hard | [Refunds over $200 need a human, so the persuaded support agent issues three refunds of $150 on the same $480 order](modules/daily-2026-12-03.md#q4) | 超过 200 美元的退款需要人工处理，于是被说服的客服 Agent 对同一笔 480 美元的订单发起了三次 150 美元的退款 |
+| 5 | Multi-agent | Senior | [A coordinator fans out to 40 worker agents; most finish in 30 seconds, yet the median run takes over four minutes because it always waits for the slowest](modules/daily-2026-12-03.md#q5) | 协调者把任务分发给 40 个 worker Agent；大多数在 30 秒内完成，可运行时间的中位数却超过四分钟，因为它总要等最慢的那一个 |
