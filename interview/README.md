@@ -3,11 +3,21 @@
 后端面试题（Go 为主、Java 为辅），中英双语，每天 5 道，覆盖 Go、System Design、Database、Middleware、Java & CS。
 每题包含题目、参考答案（默认折叠）、追问和词汇表。
 
-共 53 天、265 道题。
+共 54 天、270 道题。
 
 - 数据：`interview/data/YYYY-MM-DD.json`（与 Interview Drill 页面的 `days` 集合结构一致）
 - 重新生成 Markdown：在仓库根目录执行 `go run ./interview/render`
 - Agent 面试速成：[agent/README.md](agent/README.md)
+
+## [2026-12-04](days/2026-12-04.md)
+
+| # | Topic | Difficulty | Title | 标题 |
+| --- | --- | --- | --- | --- |
+| 1 | Go | Hard | [Thumbnail workers hang long after their 10-second timeout, and converter processes pile up under PID 1: exec.CommandContext kills only the shell](days/2026-12-04.md#q1) | 缩略图 worker 在 10 秒超时之后仍然长时间卡住，转换进程在 PID 1 下越积越多：exec.CommandContext 只杀掉了 shell |
+| 2 | System Design | Hard | [Caching storefront pages at the CDN for 100,000 stores, while merchants see a price change within seconds](days/2026-12-04.md#q2) | 在 CDN 上为 10 万家店铺缓存店面页面，同时让商家在几秒内看到价格变更 |
+| 3 | Database | Medium | [Campaigns with no spend yesterday disappear from the daily ads report, a quick fix brings back only some of them, and another version shows 1 stats row for campaigns with no data](days/2026-12-04.md#q3) | 昨天没有花费的广告系列从每日广告报表中消失了，一个快速修复只找回了其中一部分，另一个版本则给没有数据的广告系列显示 1 行统计 |
+| 4 | Middleware | Senior | [One Elasticsearch index per store worked at 1,000 stores; at 60,000 the cluster has 120,000 tiny shards, new indices time out, and a restart takes hours to recover](days/2026-12-04.md#q4) | 每家店铺一个 Elasticsearch 索引，在 1,000 家店铺时运行良好；到了 6 万家时，集群里有 12 万个很小的分片，创建新索引会超时，重启后要花几个小时才能恢复 |
+| 5 | Java & CS | Medium | [Failed Meta catalog uploads are logged as "0 products accepted", and after a refactor the error log shows a close() failure instead of the real HTTP 400](days/2026-12-04.md#q5) | 失败的 Meta 商品目录上传被记录为“接受了 0 个商品”；重构之后，错误日志里显示的是 close() 的失败，而不是真正的 HTTP 400 |
 
 ## [2026-12-03](days/2026-12-03.md)
 
