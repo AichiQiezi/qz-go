@@ -3,7 +3,7 @@
 面向后端工程师的 AI Agent 面试题，中英双语，按模块从 Agent 循环一路讲到生产环境；之后每天追加一组新题。
 每题包含题目、参考答案（默认折叠）、追问和词汇表，中文逐段放在英文下面。
 
-共 57 个模块、269 道题。
+共 58 个模块、274 道题。
 
 - 数据：`interview/agent/data/<模块 id>.json`（与 Agent 面试速成页面的 `modules` 集合结构一致）
 - 重新生成 Markdown：在仓库根目录执行 `go run ./interview/render -dir interview/agent -kind modules`
@@ -789,3 +789,17 @@ Five new agent questions: parallel tool results paired with the wrong calls, a p
 | 3 | Tools & MCP | Medium | [Asked for November's ad spend, the agent passes end_date 2026-11-30, the tool treats the end as exclusive, and the 30th is silently missing](modules/daily-2026-12-03.md#q3) | 被问到 11 月的广告花费时，Agent 传入 end_date 2026-11-30，工具却把结束日期当成不包含在内，30 日的数据就这样悄悄缺失了 |
 | 4 | Safety & Security | Hard | [Refunds over $200 need a human, so the persuaded support agent issues three refunds of $150 on the same $480 order](modules/daily-2026-12-03.md#q4) | 超过 200 美元的退款需要人工处理，于是被说服的客服 Agent 对同一笔 480 美元的订单发起了三次 150 美元的退款 |
 | 5 | Multi-agent | Senior | [A coordinator fans out to 40 worker agents; most finish in 30 seconds, yet the median run takes over four minutes because it always waits for the slowest](modules/daily-2026-12-03.md#q5) | 协调者把任务分发给 40 个 worker Agent；大多数在 30 秒内完成，可运行时间的中位数却超过四分钟，因为它总要等最慢的那一个 |
+
+## [Daily set · Dec 4 · 每日新题 · 12 月 4 日](modules/daily-2026-12-04.md)
+
+Five new agent questions: tool calls written as text that never ran after a model move with thinking disabled, chat history saved as plain text that breaks resumed conversations, last year's archived article winning a date question, a free-form email tool used for phishing, and containing an agent that raised hundreds of ad budgets in minutes.
+
+> 五道新的 Agent 题：关着 thinking 迁移模型后，以文本形式写出却从未执行的工具调用；保存为纯文本的聊天历史让恢复的对话出错；去年的归档文章在日期问题上胜出；可自由填写的邮件工具被用于钓鱼；以及如何控制一个在几分钟内改了几百个广告预算的 Agent。
+
+| # | Topic | Difficulty | Title | 标题 |
+| --- | --- | --- | --- | --- |
+| 1 | Agent Loop | Medium | [After moving the catalog agent to Claude Opus 5 with thinking still disabled, it reports prices as updated, but some update_price calls were only written as text and never ran](modules/daily-2026-12-04.md#q1) | 把商品目录 Agent 迁移到 Claude Opus 5 后仍然关着 thinking，它报告价格已更新，但有些 update_price 调用只是以文本形式写了出来，从未执行 |
+| 2 | Context & Memory | Hard | [The support chat saves history as plain text, and after a deploy resumed chats repeat a refund, fail with a 400, or lose the agent's earlier reasoning](modules/daily-2026-12-04.md#q2) | 客服聊天把历史保存为纯文本，部署之后恢复的对话会重复退款、返回 400，或者丢失 Agent 之前的推理 |
+| 3 | RAG | Medium | [Asked for this year's Christmas shipping cutoff, the help assistant quotes last year's date from an archived article that is correctly still in the index](modules/daily-2026-12-04.md#q3) | 被问到今年圣诞节的发货截止日期时，帮助助手引用了去年的日期，出处是一篇本来就应该留在索引里的归档文章 |
+| 4 | Safety & Security | Hard | [A shopper gets the support agent to email an "order confirmation" with a lookalike payment link to someone else, sent from the store's own domain](modules/daily-2026-12-04.md#q4) | 一位顾客让客服 Agent 把一封带有仿冒付款链接的“订单确认”邮件发给了另一个人，而且是从店铺自己的域名发出的 |
+| 5 | Production | Senior | [A prompt change makes the campaign agent raise daily budgets tenfold on 300 campaigns across 60 merchants in 40 minutes: kill switches, blast-radius limits and incident response for agents](modules/daily-2026-12-04.md#q5) | 一次提示词修改让广告系列 Agent 在 40 分钟内把 60 个商家的 300 个广告系列的日预算提高了十倍：Agent 的紧急开关、影响范围限制与事故响应 |
